@@ -37,6 +37,42 @@ function useJsonSubmit(endpoint: string) {
   return { submit, error, message, setMessage, loading };
 }
 
+// The verification link expires after 24 hours, so an unverified person needs a way to
+// get a fresh one (see POST /api/auth/resend-verification).
+function ResendVerificationButton() {
+  const { t } = useI18n();
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  async function resend() {
+    setState("sending");
+    setError(null);
+    const res = await fetch("/api/auth/resend-verification", { method: "POST" }).catch(() => null);
+    const data = await res?.json().catch(() => null);
+    if (!res?.ok) {
+      setError(data?.error ?? t("common.somethingWrong"));
+      setState("error");
+      return;
+    }
+    setState("sent");
+  }
+
+  if (state === "sent") return <p className="mt-1 text-xs text-verified">{t("settings.verificationSent")}</p>;
+  return (
+    <div className="mt-1">
+      <button
+        type="button"
+        onClick={resend}
+        disabled={state === "sending"}
+        className="text-xs font-medium text-clay hover:underline disabled:opacity-50"
+      >
+        {state === "sending" ? t("common.pleaseWait") : t("settings.resendVerification")}
+      </button>
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+    </div>
+  );
+}
+
 export function ContactSettingsForm({
   email,
   phone,
@@ -88,6 +124,7 @@ export function ContactSettingsForm({
         <p className="mt-1 text-xs text-foreground/50">
           {t(emailVerified ? "settings.emailVerified" : "settings.emailNotVerified")} {t("settings.emailChangeNote")}
         </p>
+        {!emailVerified && !emailChanging && <ResendVerificationButton />}
       </div>
       {emailChanging && (
         <div>

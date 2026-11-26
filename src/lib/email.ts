@@ -3,9 +3,11 @@ import { formatLagos } from "@/lib/time";
 import { EMAIL_LOGO_PNG_BASE64 } from "@/lib/email-logo";
 import { SUPPORT_EMAIL } from "@/lib/contact-info";
 
+export const EMAIL_VERIFICATION_TTL_MS = 1000 * 60 * 60 * 24; // 24 hours
+
 export function generateEmailVerificationToken(): { token: string; expiresAt: Date } {
   const token = crypto.randomBytes(32).toString("hex");
-  const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24); // 24 hours
+  const expiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
   return { token, expiresAt };
 }
 
