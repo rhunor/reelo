@@ -8,18 +8,25 @@ import { generateEmailVerificationToken, sendVerificationEmail } from "@/lib/ema
 import { generateReferralCode } from "@/lib/referrals";
 import { notifyAdmins, notifyWelcome } from "@/lib/notifications";
 import { issueSignupLogin } from "@/lib/login-codes";
+import { checkEmailAddress } from "@/lib/email-domain";
+import { looksLikeName } from "@/lib/email-typos";
 
 // No human fills out this form in under 3 seconds — a submission that fast is almost
 // certainly a bot that never actually rendered the page. Paired with the `website`
 // honeypot check below; neither needs a third-party CAPTCHA key.
 const MIN_SUBMIT_MS = 3000;
 
+const NAME_MESSAGE = "Names can only contain letters — put your email address in the email box.";
+
 const registerSchema = z
   .object({
-    firstName: z.string().min(1),
-    lastName: z.string().min(1),
-    otherNames: z.string().optional(),
-    email: z.string().email(),
+    // An "@" or digits in a name is almost always an email typed into the wrong box.
+    firstName: z.string().trim().min(1).refine(looksLikeName, NAME_MESSAGE),
+    lastName: z.string().trim().min(1).refine(looksLikeName, NAME_MESSAGE),
+    otherNames: z.string().trim().refine(looksLikeName, NAME_MESSAGE).optional(),
+    email: z.string().trim().email(),
+    // Set when the form flagged a likely typo and the person chose "No, my email is correct".
+    emailTypoConfirmed: z.boolean().optional(),
     phone: z.string().min(7),
     password: z.string().refine(isStrongPassword, PASSWORD_POLICY_MESSAGE),
     confirmPassword: z.string().min(8),
@@ -57,6 +64,10 @@ export async function POST(request: Request) {
   }
 
   const { firstName, lastName, otherNames, email, phone, password, intents, newsletterOptIn, ref, heardAbout, heardAboutDetail } = parsed.data;
+
+  // A mistyped address ("yahh.com") would never receive the verification email.
+  const emailProblem = await checkEmailAddress(email, parsed.data.emailTypoConfirmed === true);
+  if (emailProblem) return NextResponse.json(emailProblem, { status: 400 });
   // Every new account is a plain "user" — intents are kept for personalisation only.
   const role = "user" as const;
   const name = [firstName, otherNames, lastName].filter(Boolean).join(" ");

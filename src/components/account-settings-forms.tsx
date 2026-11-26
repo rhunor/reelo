@@ -6,6 +6,7 @@ import { signOut } from "next-auth/react";
 import { PasswordInput } from "@/components/password-input";
 import { PasswordStrength } from "@/components/password-strength";
 import { useI18n } from "@/components/i18n-provider";
+import { EmailTypoHint, emailNeedsCheck } from "@/components/email-typo-hint";
 
 const inputClass = "w-full rounded-lg border border-line bg-transparent px-3 py-2";
 
@@ -28,7 +29,13 @@ function useJsonSubmit(endpoint: string) {
     const data = await res.json().catch(() => null);
     setLoading(false);
     if (!res.ok) {
-      setError(data?.error ?? fallbackError);
+      setError(
+        data?.code === "email_typo"
+          ? t("auth.emailTypo", { suggestion: data.suggestion })
+          : data?.code === "email_undeliverable"
+            ? t("auth.emailUndeliverable")
+            : (data?.error ?? fallbackError),
+      );
       return null;
     }
     return data;
@@ -89,12 +96,20 @@ export function ContactSettingsForm({
   const [emailValue, setEmailValue] = useState(email);
   const { submit, error, message, setMessage, loading } = useJsonSubmit("/api/account/contact");
   const emailChanging = emailValue.trim().toLowerCase() !== email;
+  const [emailConfirmedFor, setEmailConfirmedFor] = useState<string | null>(null);
+  const [typoError, setTypoError] = useState<string | null>(null);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setTypoError(null);
+    if (emailChanging && emailNeedsCheck(emailValue, emailConfirmedFor)) {
+      setTypoError(t("auth.emailTypoCheck"));
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     const data = await submit({
       email: emailValue,
+      emailTypoConfirmed: emailConfirmedFor === emailValue.trim(),
       phone: formData.get("phone"),
       alternatePhone: formData.get("alternatePhone") || undefined,
       currentPassword: formData.get("currentPassword") || undefined,
@@ -125,6 +140,17 @@ export function ContactSettingsForm({
           {t(emailVerified ? "settings.emailVerified" : "settings.emailNotVerified")} {t("settings.emailChangeNote")}
         </p>
         {!emailVerified && !emailChanging && <ResendVerificationButton />}
+        {emailChanging && (
+          <div className="mt-2">
+            <EmailTypoHint
+              email={emailValue}
+              confirmed={emailConfirmedFor === emailValue.trim()}
+              onUse={(fixed) => setEmailValue(fixed)}
+              onConfirm={() => setEmailConfirmedFor(emailValue.trim())}
+            />
+          </div>
+        )}
+        {typoError && <p className="mt-1 text-sm text-red-600">{typoError}</p>}
       </div>
       {emailChanging && (
         <div>

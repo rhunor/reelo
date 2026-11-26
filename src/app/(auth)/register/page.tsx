@@ -11,6 +11,8 @@ import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { PasswordStrength } from "@/components/password-strength";
 import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from "@/lib/password-policy";
 import { HEARD_ABOUT_OPTIONS } from "@/lib/acquisition";
+import { EmailTypoHint, emailNeedsCheck } from "@/components/email-typo-hint";
+import { looksLikeName } from "@/lib/email-typos";
 
 function RegisterForm() {
   const router = useRouter();
@@ -30,6 +32,9 @@ function RegisterForm() {
   // Pre-filled from an invite link (?ref=CODE), but people can also type a code a friend told them.
   const [referralCode, setReferralCode] = useState(() => (searchParams.get("ref") ?? "").toUpperCase());
   const [password, setPassword] = useState("");
+  const [email, setEmail] = useState("");
+  // The address the person said is correct after a "Did you mean…?" hint.
+  const [emailConfirmedFor, setEmailConfirmedFor] = useState<string | null>(null);
   // Someone who came in through a referral link obviously heard about us that way.
   const [heardAbout, setHeardAbout] = useState(referralCode ? "referral_code" : "");
   const preferNotToSay = intents.includes("prefer_not_to_say");
@@ -51,6 +56,15 @@ function RegisterForm() {
     const password = formData.get("password");
     const confirmPassword = formData.get("confirmPassword");
 
+    const names = ["firstName", "lastName", "otherNames"].map((field) => String(formData.get(field) ?? ""));
+    if (!names.every(looksLikeName)) {
+      setError(t("auth.nameInvalid"));
+      return;
+    }
+    if (emailNeedsCheck(email, emailConfirmedFor)) {
+      setError(t("auth.emailTypoCheck"));
+      return;
+    }
     if (!isStrongPassword(String(password))) {
       setError(PASSWORD_POLICY_MESSAGE);
       return;
@@ -84,7 +98,8 @@ function RegisterForm() {
       firstName: formData.get("firstName"),
       lastName: formData.get("lastName"),
       otherNames: formData.get("otherNames") || undefined,
-      email: formData.get("email"),
+      email: email.trim(),
+      emailTypoConfirmed: emailConfirmedFor === email.trim(),
       phone: formData.get("phone"),
       password,
       confirmPassword,
@@ -105,7 +120,15 @@ function RegisterForm() {
 
     const data = await res.json().catch(() => null);
     if (!res.ok) {
-      setError(data?.code === "invalid_ref" ? t("auth.refInvalid") : (data?.error ?? t("auth.regFailed")));
+      setError(
+        data?.code === "invalid_ref"
+          ? t("auth.refInvalid")
+          : data?.code === "email_typo"
+            ? t("auth.emailTypo", { suggestion: data.suggestion })
+            : data?.code === "email_undeliverable"
+              ? t("auth.emailUndeliverable")
+              : (data?.error ?? t("auth.regFailed")),
+      );
       setLoading(false);
       return;
     }
@@ -200,7 +223,15 @@ function RegisterForm() {
           type="email"
           placeholder={t("auth.email")}
           required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
           className="rounded-lg border border-line px-3 py-2.5 focus:border-clay focus:outline-none"
+        />
+        <EmailTypoHint
+          email={email}
+          confirmed={emailConfirmedFor === email.trim()}
+          onUse={(fixed) => setEmail(fixed)}
+          onConfirm={() => setEmailConfirmedFor(email.trim())}
         />
         <input
           name="phone"

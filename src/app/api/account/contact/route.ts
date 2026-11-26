@@ -5,6 +5,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { getCollections } from "@/lib/db";
 import { generateEmailVerificationToken, sendVerificationEmail } from "@/lib/email";
+import { checkEmailAddress } from "@/lib/email-domain";
 
 const schema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email"),
@@ -12,6 +13,8 @@ const schema = z.object({
   alternatePhone: z.string().trim().max(20).optional(),
   // Required only when the email changes — it's the login identifier.
   currentPassword: z.string().optional(),
+  // Set when the form flagged a likely typo and the person chose "No, my email is correct".
+  emailTypoConfirmed: z.boolean().optional(),
 });
 
 // Same uniqueness rules as signup: no two accounts share an email or a phone number.
@@ -45,6 +48,9 @@ export async function POST(request: Request) {
     if (await users.findOne({ email, _id: { $ne: userId } })) {
       return NextResponse.json({ error: "That email is already registered" }, { status: 409 });
     }
+    // A mistyped address ("yahh.com") would never receive the verification email.
+    const emailProblem = await checkEmailAddress(email, parsed.data.emailTypoConfirmed === true);
+    if (emailProblem) return NextResponse.json(emailProblem, { status: 400 });
   }
   if (phone !== user.phone && (await users.findOne({ phone, _id: { $ne: userId } }))) {
     return NextResponse.json({ error: "That phone number is already registered" }, { status: 409 });
