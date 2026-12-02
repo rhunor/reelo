@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { notifyNewApplication, notifyNewTicket } from "@/lib/notifications";
 import { isStaffRole } from "@/lib/roles";
@@ -12,7 +12,7 @@ import { isStaffRole } from "@/lib/roles";
 // Reallow about it.
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user || isStaffRole(session.user.role)) {
     return NextResponse.json({ error: "Log in to apply" }, { status: 401 });
   }

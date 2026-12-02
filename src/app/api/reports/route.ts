@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { notifyNewReport } from "@/lib/notifications";
 import { sendSupportInboxEmail } from "@/lib/email";
@@ -18,7 +18,7 @@ const schema = z.object({
 // dealt with) or on a listing (e.g. one they suspect isn't the poster's to sell/rent). See
 // src/app/dashboard/admin/reports/page.tsx for the review queue this feeds.
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

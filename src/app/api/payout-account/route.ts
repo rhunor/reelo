@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { savePayoutAccount } from "@/lib/payout-account";
 
 const schema = z.object({
@@ -12,7 +12,7 @@ const schema = z.object({
 // Save (or change) the bank account an owner's share of payments settles to — see
 // lib/payout-account.ts for the checks and the Paystack subaccount behind it.
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { canActAsLandlord } from "@/lib/reallow-landlord";
 import { getServiceChargeRate, VAT_RATE } from "@/lib/fees";
@@ -24,7 +24,7 @@ const schema = z.object({
 // pays from /agreements/[id]. A landlord can ask several applicants for the same property:
 // the first payment to complete wins (see lib/agreement-payment.ts).
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const parsed = schema.safeParse(await request.json().catch(() => null));

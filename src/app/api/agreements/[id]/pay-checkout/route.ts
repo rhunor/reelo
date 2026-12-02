@@ -1,6 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { ObjectId } from "mongodb";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { initializeTransaction } from "@/lib/paystack";
 import { computeAgreementTotal } from "@/lib/fees";
@@ -22,7 +22,7 @@ const CHECKOUT_LOCK_MS = 30 * 60 * 1000;
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user?.email || isStaffRole(session.user.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

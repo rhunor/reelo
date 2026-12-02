@@ -12,6 +12,7 @@ import type {
   ListingReview,
   Meeting,
   MeetingFeedback,
+  MobileSession,
   Notification,
   Property,
   ReferralCommission,
@@ -65,6 +66,9 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>) {
     ["reports", { status: 1 }],
     ["withdrawalRequests", { status: 1 }],
     ["referralCommissions", { status: 1 }],
+    ["mobileSessions", { tokenHash: 1 }],
+    ["mobileSessions", { previousHash: 1 }],
+    ["mobileSessions", { userId: 1 }],
   ];
   void Promise.all(specs.map(([name, keys, options]) => db.collection(name).createIndex(keys, options ?? {}))).catch((error) => {
     indexesRequested = false; // try again on a later request
@@ -121,5 +125,6 @@ export async function getCollections() {
     consentEvents: db.collection<ConsentEvent>("consentEvents"),
     propertyRequests: db.collection<PropertyRequest>("propertyRequests"),
     emailCampaigns: db.collection<EmailCampaign>("emailCampaigns"),
+    mobileSessions: db.collection<MobileSession>("mobileSessions"),
   };
 }

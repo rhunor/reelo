@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { ObjectId } from "mongodb";
 import { EMAIL_VERIFICATION_TTL_MS, generateEmailVerificationToken, sendVerificationEmail } from "@/lib/email";
 import { getT } from "@/lib/i18n/server";
 
 export async function POST() {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

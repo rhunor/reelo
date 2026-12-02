@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { MINIMUM_LEASE_TERM_MONTHS } from "@/lib/listing-verification";
 import { capCautionFee, getServiceChargeRate, VAT_RATE } from "@/lib/fees";
@@ -27,7 +27,7 @@ const schema = z.object({
 // creates the agreement, referencing the tenant by the email Reallow already has on file
 // from coordinating the deal.
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user || session.user.role !== "admin") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -20,6 +20,7 @@
     "cloudinary": "^2.10.0",
     "code": "^5.2.4",
     "framer-motion": "^12.42.2",
+    "jose": "^6.2.13",
     "maplibre-gl": "^5.0.0",
     "mongodb": "^6.21.0",
     "next": "16.2.10",

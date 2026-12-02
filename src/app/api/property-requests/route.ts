@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { findDistrict, SUPPORTED_STATES } from "@/lib/locations";
 import { PROPERTY_TYPES } from "@/lib/property-types";
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Pick an area from the list" }, { status: 400 });
   }
 
-  const session = await auth();
+  const session = await getApiSession();
   const { users, propertyRequests } = await getCollections();
   let name = data.name;
   let phone = data.phone;

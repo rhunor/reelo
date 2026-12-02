@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { initializeTransaction } from "@/lib/paystack";
 import { recordMeetingPayment } from "@/lib/meetings";
@@ -19,7 +19,7 @@ const schema = z.object({ method: z.enum(["wallet", "card"]), intent: z.enum(["a
 //  - an older inspection whose time was already agreed goes ahead.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user?.email) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

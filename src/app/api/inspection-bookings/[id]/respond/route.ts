@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { notifyInspectionProposal, notifyInspectionConfirmed } from "@/lib/notifications";
 import { parseLagosDateTimeLocal } from "@/lib/time";
@@ -15,7 +15,7 @@ const schema = z.union([
 // with a new one — see src/components/inspection-negotiation.tsx for the UI this drives.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

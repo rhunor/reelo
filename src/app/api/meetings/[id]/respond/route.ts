@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { canActAsLandlord } from "@/lib/reallow-landlord";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { meetingNeedsFee, meetingSide } from "@/lib/meetings";
 import { notifyMeetingConfirmed, notifyMeetingDeclined, notifyMeetingPaid, notifyMeetingProposed } from "@/lib/notifications";
@@ -18,7 +18,7 @@ const schema = z.union([
 // Only the side that didn't propose the current time can answer it.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

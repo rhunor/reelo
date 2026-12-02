@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { verifyGovernmentId } from "@/lib/kyc";
 import { getT } from "@/lib/i18n/server";
 
@@ -10,7 +10,7 @@ import { getT } from "@/lib/i18n/server";
 const schema = z.object({ bvn: z.string().trim().regex(/^\d{11}$/), consent: z.literal(true) });
 
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

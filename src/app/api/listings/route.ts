@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { CONTACT_INFO_ERROR, noContactInfo } from "@/lib/contact-guard";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { findDistrict } from "@/lib/locations";
 import { capCautionFee } from "@/lib/fees";
@@ -42,7 +42,7 @@ const listingSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user || isStaffRole(session.user.role)) {
     return NextResponse.json({ error: "Staff accounts can't list properties this way" }, { status: 403 });
   }

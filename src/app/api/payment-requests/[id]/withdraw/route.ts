@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { canActAsLandlord } from "@/lib/reallow-landlord";
 
 // The landlord takes back a payment request that hasn't been paid yet.
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
 

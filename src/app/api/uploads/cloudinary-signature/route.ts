@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { createUploadSignature } from "@/lib/cloudinary";
 import { isStaffRole } from "@/lib/roles";
 
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

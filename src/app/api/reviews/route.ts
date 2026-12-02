@@ -2,7 +2,7 @@ import { NextResponse, after } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { CONTACT_INFO_ERROR, noContactInfo } from "@/lib/contact-guard";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { isStaffRole } from "@/lib/roles";
 import { notifyAdmins } from "@/lib/notifications";
@@ -14,7 +14,7 @@ const schema = z.object({
 });
 
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user || isStaffRole(session.user.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

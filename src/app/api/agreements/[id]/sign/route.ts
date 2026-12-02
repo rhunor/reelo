@@ -2,7 +2,7 @@ import { createHash } from "crypto";
 import { NextResponse, after } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { isStaffRole } from "@/lib/roles";
 import type { AgreementStatus } from "@/types/models";
@@ -13,7 +13,7 @@ const schema = z.object({ fullName: z.string().min(2) });
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user || isStaffRole(session.user.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { refundMeetingFee } from "@/lib/meetings";
 import { notifyAdmins, notifyListingUnlisted } from "@/lib/notifications";
@@ -14,7 +14,7 @@ const schema = z.object({ action: z.enum(["unlist", "relist"]) });
 // was — live, or still awaiting verification.
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Invalid listing" }, { status: 400 });
   const parsed = schema.safeParse(await request.json().catch(() => null));

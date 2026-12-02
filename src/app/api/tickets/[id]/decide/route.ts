@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { canActAsLandlord } from "@/lib/reallow-landlord";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { notifyLandlordDecision } from "@/lib/notifications";
 import { isStaffRole } from "@/lib/roles";
@@ -15,7 +15,7 @@ const schema = z.object({ decision: z.enum(["approved", "declined"]) });
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const session = await auth();
+  const session = await getApiSession();
   // Admins can decide too — for Reallow-owned listings they act as the landlord.
   if (!session?.user || (isStaffRole(session.user.role) && session.user.role !== "admin")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

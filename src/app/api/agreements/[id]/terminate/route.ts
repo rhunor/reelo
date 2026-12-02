@@ -1,6 +1,6 @@
 import { NextResponse, after } from "next/server";
 import { ObjectId } from "mongodb";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { isStaffRole } from "@/lib/roles";
 import { notifyAdmins, titleOfListing } from "@/lib/notifications";
@@ -11,7 +11,7 @@ import { notifyAdmins, titleOfListing } from "@/lib/notifications";
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user || isStaffRole(session.user.role)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

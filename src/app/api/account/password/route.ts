@@ -3,7 +3,7 @@ import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from "@/lib/password-policy
 import { ObjectId } from "mongodb";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { after } from "next/server";
 import { sendPasswordChangedEmail } from "@/lib/email";
@@ -20,7 +20,7 @@ const schema = z
   });
 
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

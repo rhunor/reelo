@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { notificationHref, notificationText } from "@/lib/notification-links";
 import { getT } from "@/lib/i18n/server";
@@ -9,7 +9,7 @@ import { getT } from "@/lib/i18n/server";
 // `?count=1` returns just the unread count: the cheap call the bell polls every few seconds
 // so new notifications appear without a page refresh.
 export async function GET(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
 
 // Marks everything read — called when the dropdown is opened.
 export async function POST() {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

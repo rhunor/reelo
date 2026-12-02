@@ -812,3 +812,20 @@ export interface Notification {
   read: boolean;
   createdAt: Date;
 }
+
+// One signed-in copy of the Reallow mobile app (see src/lib/mobile-tokens.ts). Only hashes of
+// the refresh token are kept: the current one, and the one it replaced (briefly still
+// accepted, in case the phone lost signal mid-refresh). Signing out sets revokedAt.
+export interface MobileSession {
+  _id?: ObjectId;
+  userId: ObjectId;
+  tokenHash: string;
+  previousHash?: string;
+  rotatedAt?: Date;
+  expiresAt: Date;
+  revokedAt?: Date;
+  platform?: string;
+  deviceName?: string;
+  createdAt: Date;
+  lastUsedAt: Date;
+}

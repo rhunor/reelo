@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { generateEmailVerificationToken, sendVerificationEmail } from "@/lib/email";
 import { checkEmailAddress } from "@/lib/email-domain";
@@ -19,7 +19,7 @@ const schema = z.object({
 
 // Same uniqueness rules as signup: no two accounts share an email or a phone number.
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

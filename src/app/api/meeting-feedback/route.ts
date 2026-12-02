@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { ALL_FEEDBACK_TAGS } from "@/lib/feedback";
 
@@ -16,7 +16,7 @@ const schema = z.object({
 // Rating a calendar entry that has already happened. The participant check differs per
 // entry type; the "already happened" check uses whatever time that entry was set for.
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

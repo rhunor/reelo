@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { canActAsLandlord } from "@/lib/reallow-landlord";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { getInspectionFee, MEETING_FEE_NGN, meetingAmountDue, vatOn } from "@/lib/fees";
 import { notifyMeetingProposed } from "@/lib/notifications";
@@ -24,7 +24,7 @@ const schema = z.object({
 // applicant proposes, the request waits as "awaiting_payment" and only reaches the landlord
 // once they've paid (./[id]/pay). When the landlord proposes, the applicant pays to accept.
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user || (isStaffRole(session.user.role) && session.user.role !== "admin")) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

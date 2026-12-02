@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { refundMeetingFee } from "@/lib/meetings";
 import { notifyApplicationWithdrawn } from "@/lib/notifications";
@@ -10,7 +10,7 @@ import { notifyApplicationWithdrawn } from "@/lib/notifications";
 // cancellation) and an unpaid payment request is withdrawn. They can apply again later.
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Invalid application" }, { status: 400 });
 

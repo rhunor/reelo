@@ -2,10 +2,9 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { CredentialsSignin } from "next-auth";
 import { ObjectId } from "mongodb";
-import bcrypt from "bcryptjs";
 import { authConfig } from "@/auth.config";
 import { getCollections } from "@/lib/db";
-import { consumeSignupLogin, verifyLoginCode } from "@/lib/login-codes";
+import { checkCredentials } from "@/lib/credentials";
 
 // Lets the login page tell a blocked account apart from a wrong password.
 class AccountBlockedError extends CredentialsSignin {
@@ -30,7 +29,9 @@ const ACCOUNT_RECHECK_MS = 60_000;
 type AccountSnapshot = { at: number; banned: boolean; missing: boolean; role?: string; verifiedBadge: boolean; name?: string; email?: string };
 const accountCache = new Map<string, AccountSnapshot>();
 
-async function accountSnapshot(userId: string): Promise<AccountSnapshot> {
+// Also used by the mobile app's bearer tokens (lib/api-session.ts), so blocking someone or
+// changing their role reaches the app within the same minute.
+export async function accountSnapshot(userId: string): Promise<AccountSnapshot> {
   const cached = accountCache.get(userId);
   if (cached && Date.now() - cached.at < ACCOUNT_RECHECK_MS) return cached;
 
@@ -72,34 +73,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // …except straight after registering, which hands back a one-use token instead.
         signupToken: {},
       },
+      // The checks themselves live in lib/credentials.ts, shared with the mobile app's sign-in.
       authorize: async (credentials) => {
-        const email = credentials?.email as string | undefined;
-        const password = credentials?.password as string | undefined;
-        const code = credentials?.code as string | undefined;
-        const signupToken = credentials?.signupToken as string | undefined;
-        if (!email || !password || (!code && !signupToken)) return null;
-
-        const { users } = await getCollections();
-        const user = await users.findOne({ email: email.toLowerCase() });
-        if (!user?.passwordHash) return null;
-
-        const valid = await bcrypt.compare(password, user.passwordHash);
-        if (!valid) return null;
-        if (user.status === "banned") throw new AccountBlockedError();
-
-        // Second factor: the code we emailed, or the new account's one-time signup token.
-        const secondFactorOk = signupToken
-          ? await consumeSignupLogin(user._id!, signupToken)
-          : await verifyLoginCode(user._id!, code!.trim());
-        if (!secondFactorOk) throw new InvalidCodeError();
-
-        return {
-          id: user._id!.toString(),
-          name: user.name,
-          email: user.email,
-          role: user.role === "tenant" || user.role === "landlord" ? "user" : user.role,
-          verifiedBadge: user.verifiedBadge,
-        };
+        const result = await checkCredentials({
+          email: credentials?.email as string | undefined,
+          password: credentials?.password as string | undefined,
+          code: credentials?.code as string | undefined,
+          signupToken: credentials?.signupToken as string | undefined,
+        });
+        if (result.ok) return result.user;
+        if (result.reason === "account_blocked") throw new AccountBlockedError();
+        if (result.reason === "invalid_code") throw new InvalidCodeError();
+        return null;
       },
     }),
   ],

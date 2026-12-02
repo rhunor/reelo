@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { getCollections } from "@/lib/db";
 import { after } from "next/server";
 import { notifyAdmins } from "@/lib/notifications";
@@ -20,7 +20,7 @@ const schema = z.object({ amountNGN: z.coerce.number().positive() });
 // purely about wallet balance, unrelated to the customer-transaction restrictions
 // isStaffRole enforces elsewhere.
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
