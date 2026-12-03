@@ -27,7 +27,7 @@ const ACCOUNT_RECHECK_MS = 60_000;
 // once a token is a minute old *every* auth() call — the proxy, the header and the page
 // each make one per navigation — went back to the database, which is what made every page
 // feel slow. Blocking someone still takes effect within a minute.
-type AccountSnapshot = { at: number; banned: boolean; missing: boolean; role?: string; verifiedBadge: boolean };
+type AccountSnapshot = { at: number; banned: boolean; missing: boolean; role?: string; verifiedBadge: boolean; name?: string; email?: string };
 const accountCache = new Map<string, AccountSnapshot>();
 
 async function accountSnapshot(userId: string): Promise<AccountSnapshot> {
@@ -37,7 +37,7 @@ async function accountSnapshot(userId: string): Promise<AccountSnapshot> {
   const { users } = await getCollections();
   const current = await users.findOne(
     { _id: new ObjectId(userId) },
-    { projection: { status: 1, role: 1, verifiedBadge: 1 } },
+    { projection: { status: 1, role: 1, verifiedBadge: 1, name: 1, email: 1 } },
   );
   const snapshot: AccountSnapshot = {
     at: Date.now(),
@@ -47,6 +47,8 @@ async function accountSnapshot(userId: string): Promise<AccountSnapshot> {
     // Legacy "tenant"/"landlord" accounts are plain users now.
     role: current ? (current.role === "tenant" || current.role === "landlord" ? "user" : current.role) : undefined,
     verifiedBadge: current?.verifiedBadge ?? false,
+    name: current?.name,
+    email: current?.email,
   };
   if (accountCache.size > 5000) accountCache.clear();
   accountCache.set(userId, snapshot);
@@ -119,6 +121,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (current.missing || current.banned) return null;
           token.role = current.role as typeof token.role;
           token.verifiedBadge = current.verifiedBadge;
+          // Both can be corrected while someone is signed in.
+          token.name = current.name;
+          token.email = current.email;
           token.checkedAt = current.at;
         } catch {
           // A database hiccup shouldn't log everyone out — try again next request.

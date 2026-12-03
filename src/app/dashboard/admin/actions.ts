@@ -29,6 +29,10 @@ function isStaffBase(value: unknown): value is NonNullable<User["staffBase"]> {
 import { distanceMeters, CHECK_IN_DISTANCE_WARNING_METERS } from "@/lib/geo";
 import { recomputeVerifiedBadge, runPendingIdCheck } from "@/lib/kyc";
 import { generateReferralCode } from "@/lib/referrals";
+import { z } from "zod";
+import { changeName, isNameLocked, nameSchema } from "@/lib/account-name";
+import { checkEmailAddress } from "@/lib/email-domain";
+import { generateEmailVerificationToken, sendVerificationEmail } from "@/lib/email";
 import { parseLagosDateTimeLocal } from "@/lib/time";
 import type { ListingStatus, User } from "@/types/models";
 
@@ -761,6 +765,83 @@ const ROLE_LABEL: Record<User["role"], string> = {
   support: "support",
   admin: "an admin",
 };
+
+const correctionSchema = z.object({
+  email: z.string().trim().toLowerCase().email("Enter a valid email"),
+  phone: z.union([z.literal(""), z.string().trim().min(7, "Enter a valid phone number").max(20)]),
+});
+
+// Corrects a customer's details, e.g. someone who signed up with a mistyped email: sign-in
+// codes go to that address, so they can't get in to fix it themselves. What changed is kept
+// in the account's notes. Names stay locked once a NIN or BVN is verified.
+export async function correctUserDetails(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = formData.get("userId") as string;
+  if (!ObjectId.isValid(id)) throw new Error("Invalid user");
+  const userId = new ObjectId(id);
+  const back = (ok: boolean, message: string): never =>
+    redirect(`/dashboard/admin/users/${id}?edit=${ok ? "saved" : "error"}&editmsg=${encodeURIComponent(message)}`);
+
+  const { users } = await getCollections();
+  const user = await users.findOne({ _id: userId });
+  if (!user || user.status === "deleted") return back(false, "This account no longer exists.");
+  if (!isCustomerRole(user.role)) return back(false, "Only customer accounts can be corrected here.");
+
+  const contact = correctionSchema.safeParse({ email: formData.get("email"), phone: formData.get("phone") ?? "" });
+  if (!contact.success) return back(false, contact.error.issues[0]?.message ?? "Check the details.");
+  const { email, phone } = contact.data;
+  const emailChanged = email !== user.email;
+  const phoneChanged = phone !== "" && phone !== user.phone;
+  if (emailChanged) {
+    if (await users.findOne({ email, _id: { $ne: userId } })) return back(false, "That email is already registered.");
+    const problem = await checkEmailAddress(email, false);
+    if (problem) return back(false, problem.error);
+  }
+  if (phoneChanged && (await users.findOne({ phone, _id: { $ne: userId } }))) {
+    return back(false, "That phone number is already registered.");
+  }
+
+  const changes: string[] = [];
+  if (!isNameLocked(user)) {
+    const name = nameSchema.safeParse({
+      firstName: formData.get("firstName"),
+      lastName: formData.get("lastName"),
+      otherNames: formData.get("otherNames") || undefined,
+    });
+    if (!name.success) return back(false, name.error.issues[0]?.message ?? "Check the name.");
+    const full = [name.data.firstName, name.data.otherNames, name.data.lastName].filter(Boolean).join(" ");
+    if (full !== user.name || name.data.firstName !== user.firstName || name.data.lastName !== user.lastName) {
+      if (!(await changeName(userId, name.data))) return back(false, "Their ID has just been verified, so their name can't be changed.");
+      changes.push(`name from "${user.name}" to "${full}"`);
+    }
+  }
+
+  const { token, expiresAt } = generateEmailVerificationToken();
+  if (emailChanged) changes.push(`email from ${user.email} to ${email}`);
+  if (phoneChanged) changes.push(`phone from ${user.phone ?? "none"} to ${phone}`);
+  if (changes.length === 0) return back(true, "Nothing was changed.");
+
+  const me = await users.findOne({ _id: new ObjectId(admin.id) }, { projection: { name: 1 } });
+  await users.updateOne(
+    { _id: userId },
+    {
+      $set: {
+        ...(phoneChanged ? { phone } : {}),
+        ...(emailChanged
+          ? { email, emailVerified: false, emailVerificationToken: token, emailVerificationTokenExpiresAt: expiresAt }
+          : {}),
+        updatedAt: new Date(),
+      },
+      // Codes and reset links already sent to the old address stop working.
+      ...(emailChanged ? { $unset: { loginCode: "", passwordReset: "" } } : {}),
+      $push: { adminNotes: { body: `Corrected ${changes.join("; ")}.`, by: new ObjectId(admin.id), byName: me?.name, at: new Date() } },
+    },
+  );
+  if (emailChanged) await sendVerificationEmail(email, token);
+  forgetAccount(id);
+  revalidatePath("/dashboard/admin/users");
+  return back(true, `Saved.${emailChanged ? ` A verification email was sent to ${email}.` : ""}`);
+}
 
 // Internal remarks on an account — appended, never edited, so there's a trail.
 export async function addUserNote(formData: FormData) {

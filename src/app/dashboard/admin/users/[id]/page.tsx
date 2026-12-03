@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import type { ReactNode } from "react";
 import { auth } from "@/auth";
 import { getCollections } from "@/lib/db";
-import { addUserNote, adminRunIdCheck, adminVerifyUser, banUser, deleteUser, unbanUser } from "@/app/dashboard/admin/actions";
+import { addUserNote, adminRunIdCheck, adminVerifyUser, banUser, correctUserDetails, deleteUser, unbanUser } from "@/app/dashboard/admin/actions";
 import { deletionBlockers } from "@/lib/account-deletion";
 import { UserRoleSelect } from "@/components/user-role-select";
 import { UserAvatar } from "@/components/user-avatar";
@@ -13,6 +13,7 @@ import { ROLE_LABEL, isCustomerRole } from "@/lib/roles";
 import { formatLagos } from "@/lib/time";
 import { TRANSACTION_TYPE_LABEL } from "@/lib/transaction-labels";
 import { heardAboutLabel } from "@/lib/acquisition";
+import { isNameLocked } from "@/lib/account-name";
 import { SubmitButton } from "@/components/submit-button";
 
 export const dynamic = "force-dynamic";
@@ -51,10 +52,10 @@ export default async function AdminUserDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ idcheck?: string; idmsg?: string }>;
+  searchParams: Promise<{ idcheck?: string; idmsg?: string; edit?: string; editmsg?: string }>;
 }) {
   const { id } = await params;
-  const { idcheck, idmsg } = await searchParams;
+  const { idcheck, idmsg, edit, editmsg } = await searchParams;
   if (!ObjectId.isValid(id)) notFound();
   const session = await auth();
   const userId = new ObjectId(id);
@@ -224,6 +225,16 @@ export default async function AdminUserDetailPage({
         </div>
       </section>
 
+      {edit && editmsg && (
+        <p
+          className={`mt-4 rounded-xl border p-4 text-sm ${
+            edit === "saved" ? "border-verified/40 bg-verified/5" : "border-red-600/40 bg-red-600/5 text-red-700"
+          }`}
+        >
+          {editmsg}
+        </p>
+      )}
+
       {idcheck && idmsg && (
         <p
           className={`mt-4 rounded-xl border p-4 text-sm ${
@@ -272,6 +283,51 @@ export default async function AdminUserDetailPage({
             </form>
           </div>
         </section>
+      )}
+
+      {isCustomerRole(user.role) && (
+        <details className="mt-4 rounded-2xl border border-line p-5" open={edit === "error"}>
+          <summary className="cursor-pointer text-sm font-semibold">Correct name, email or phone</summary>
+          <form action={correctUserDetails} className="mt-4 flex flex-col gap-3 text-sm">
+            <input type="hidden" name="userId" value={id} />
+            {isNameLocked(user) ? (
+              <p className="text-foreground/60">Their NIN or BVN is verified, so their name can&apos;t be changed.</p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-3">
+                {[
+                  { name: "firstName", label: "First name", value: user.firstName ?? user.name.split(" ")[0], required: true },
+                  { name: "lastName", label: "Last name", value: user.lastName ?? user.name.split(" ").slice(1).join(" "), required: true },
+                  { name: "otherNames", label: "Other names", value: user.otherNames, required: false },
+                ].map((field) => (
+                  <label key={field.name} className="flex flex-col gap-1">
+                    {field.label}
+                    <input
+                      name={field.name}
+                      defaultValue={field.value}
+                      required={field.required}
+                      maxLength={60}
+                      className="h-9 rounded-md border border-line bg-transparent px-2"
+                    />
+                  </label>
+                ))}
+              </div>
+            )}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1">
+                Email
+                <input name="email" type="email" required defaultValue={user.email} className="h-9 rounded-md border border-line bg-transparent px-2" />
+              </label>
+              <label className="flex flex-col gap-1">
+                Phone
+                <input name="phone" type="tel" defaultValue={user.phone} className="h-9 rounded-md border border-line bg-transparent px-2" />
+              </label>
+            </div>
+            <p className="text-xs text-foreground/60">
+              Confirm it&apos;s really them first: whoever owns this email can reset the password. A new email gets a verification link.
+            </p>
+            <SubmitButton className="h-9 self-start rounded-full bg-clay px-4 text-sm font-medium text-white">Save details</SubmitButton>
+          </form>
+        </details>
       )}
 
       {/* Controls */}

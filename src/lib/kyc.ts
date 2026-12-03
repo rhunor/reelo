@@ -159,8 +159,10 @@ export async function verifyGovernmentId(
     };
   }
 
-  await users.updateOne(
-    { _id: userId },
+  // Filtered on the name just checked: if it was changed while Youverify was answering, the
+  // ID was never matched to the new one.
+  const saved = await users.updateOne(
+    { _id: userId, name: user.name },
     {
       $set: {
         [`${field}.status`]: "verified",
@@ -172,6 +174,9 @@ export async function verifyGovernmentId(
       },
     },
   );
+  if (saved.matchedCount === 0) {
+    return { success: false, message: t("id.err.nameMismatch", { id: idLabel }), verifiedBadge: user.verifiedBadge, status: 409 };
+  }
   const verifiedBadge = await recomputeVerifiedBadge(userId);
   await notifyAdmins("Identity verified", `${user.name} verified their identity with their ${LABEL[type]}.`, `/dashboard/admin/users/${userId}`);
   return { success: true, message: t("id.verifiedBadge"), verifiedBadge, status: 200 };

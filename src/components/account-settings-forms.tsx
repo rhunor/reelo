@@ -80,6 +80,87 @@ function ResendVerificationButton() {
   );
 }
 
+// Locked once their NIN or BVN is verified (see lib/account-name.ts).
+export function NameSettingsForm({
+  name,
+  firstName,
+  lastName,
+  otherNames,
+  locked,
+}: {
+  name: string;
+  firstName?: string;
+  lastName?: string;
+  otherNames?: string;
+  locked: boolean;
+}) {
+  const router = useRouter();
+  const { t } = useI18n();
+  const { submit, error, message, setMessage, loading } = useJsonSubmit("/api/account/name");
+
+  if (locked) {
+    return (
+      <div>
+        <p className="mb-1 text-sm">{t("settings.name")}</p>
+        <p className="font-medium">{name}</p>
+        <p className="mt-1 text-xs text-foreground/50">{t("settings.nameLocked")}</p>
+      </div>
+    );
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    const data = await submit({
+      firstName: formData.get("firstName"),
+      lastName: formData.get("lastName"),
+      otherNames: formData.get("otherNames") || undefined,
+    });
+    if (!data) return;
+    setMessage(t("settings.nameSaved"));
+    router.refresh();
+  }
+
+  // Older accounts only have a full name.
+  const words = name.split(" ");
+  const fields = [
+    { id: "firstName", label: t("auth.firstName"), value: firstName ?? words[0], required: true },
+    { id: "lastName", label: t("auth.lastName"), value: lastName ?? words.slice(1).join(" "), required: true },
+    { id: "otherNames", label: t("auth.otherNames"), value: otherNames, required: false },
+  ];
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {fields.map((field) => (
+          <div key={field.id}>
+            <label htmlFor={`name-${field.id}`} className="mb-1 block text-sm">
+              {field.label}
+            </label>
+            <input
+              id={`name-${field.id}`}
+              name={field.id}
+              required={field.required}
+              maxLength={60}
+              defaultValue={field.value}
+              className={inputClass}
+            />
+          </div>
+        ))}
+      </div>
+      <p className="-mt-2 text-xs text-foreground/50">{t("settings.nameHint")}</p>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      {message && <p className="text-sm text-verified">{message}</p>}
+      <button
+        type="submit"
+        disabled={loading}
+        className="h-10 self-start rounded-full bg-clay px-5 text-sm font-medium text-white disabled:opacity-50"
+      >
+        {loading ? t("common.saving") : t("settings.saveName")}
+      </button>
+    </form>
+  );
+}
+
 export function ContactSettingsForm({
   email,
   phone,

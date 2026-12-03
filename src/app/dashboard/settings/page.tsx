@@ -6,7 +6,8 @@ import { getCollections } from "@/lib/db";
 import { CompleteProfileForm } from "@/components/complete-profile-form";
 import { PayoutAccountForm } from "@/components/payout-account-form";
 import { isStaffRole } from "@/lib/roles";
-import { ChangePasswordForm, ContactSettingsForm } from "@/components/account-settings-forms";
+import { isNameLocked } from "@/lib/account-name";
+import { ChangePasswordForm, ContactSettingsForm, NameSettingsForm } from "@/components/account-settings-forms";
 import { LanguageSelect } from "@/components/language-select";
 import { getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
@@ -14,9 +15,9 @@ import type { MessageKey } from "@/lib/i18n/dictionaries";
 export const dynamic = "force-dynamic";
 
 const SECTIONS: { id: string; label: MessageKey }[] = [
+  { id: "contact", label: "settings.contact" },
   { id: "profile", label: "settings.profile" },
   { id: "payout", label: "payout.title" },
-  { id: "contact", label: "settings.contact" },
   { id: "security", label: "settings.security" },
   { id: "language", label: "settings.language" },
 ];
@@ -51,6 +52,26 @@ export default async function SettingsPage() {
         </nav>
 
         <div className="flex min-w-0 flex-col gap-8">
+          <section id="contact" className="scroll-mt-24 rounded-2xl border border-line p-5 sm:p-6">
+            <h2 className="text-lg font-semibold">{t("settings.contactTitle")}</h2>
+            <p className="mt-1 mb-5 text-sm text-foreground/60">{t("settings.contactIntro")}</p>
+            <div className="mb-6 border-b border-line pb-6">
+              <NameSettingsForm
+                name={user.name}
+                firstName={user.firstName}
+                lastName={user.lastName}
+                otherNames={user.otherNames}
+                locked={isNameLocked(user)}
+              />
+            </div>
+            <ContactSettingsForm
+              email={user.email}
+              phone={user.phone}
+              alternatePhone={user.alternatePhone}
+              emailVerified={user.emailVerified}
+            />
+          </section>
+
           <section id="profile" className="scroll-mt-24 rounded-2xl border border-line p-5 sm:p-6">
             <h2 className="text-lg font-semibold">{t("dash.completeProfile")}</h2>
             <p className="mt-1 text-sm text-foreground/60">
@@ -76,17 +97,6 @@ export default async function SettingsPage() {
                     }
                   : undefined
               }
-            />
-          </section>
-
-          <section id="contact" className="scroll-mt-24 rounded-2xl border border-line p-5 sm:p-6">
-            <h2 className="text-lg font-semibold">{t("settings.contactTitle")}</h2>
-            <p className="mt-1 mb-5 text-sm text-foreground/60">{t("settings.contactIntro")}</p>
-            <ContactSettingsForm
-              email={user.email}
-              phone={user.phone}
-              alternatePhone={user.alternatePhone}
-              emailVerified={user.emailVerified}
             />
           </section>
 
