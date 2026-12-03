@@ -3,10 +3,11 @@ import { SUPPORT_EMAIL, SUPPORT_PHONES } from "@/lib/contact-info";
 
 export const metadata = { title: "Terms of Use — Reallow" };
 
-// Reallow Terms of Use (version supplied 10 October 2026). The company's full legal name is
-// shown as "Reallow" until the registered name is confirmed — update COMPANY_NAME then.
-const COMPANY_NAME = "Reallow";
+// Reallow Terms of Use (version supplied 10 October 2026). Sections 6 and 9 differ from that
+// document: they describe Paystack split payments, because Reallow doesn't hold customer funds.
+const COMPANY_NAME = "Reallow Limited";
 const EFFECTIVE = "October 17, 2026";
+const UPDATED = "December 3, 2026";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -42,7 +43,7 @@ export default function TermsPage() {
     <div className="mx-auto w-full max-w-2xl flex-1 px-6 py-16">
       <h1 className="text-3xl font-semibold tracking-tight">Terms of Use</h1>
       <p className="mt-2 text-sm text-foreground/50">
-        Effective date: {EFFECTIVE} · Last updated: {EFFECTIVE}
+        Effective date: {EFFECTIVE} · Last updated: {UPDATED}
       </p>
 
       <div className="mt-8 flex flex-col gap-6 text-sm leading-relaxed text-foreground/80">
