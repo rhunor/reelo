@@ -1,8 +1,5 @@
 import { redirect } from "next/navigation";
-import { ensureReferralCode } from "@/lib/referrals";
-import { ObjectId } from "mongodb";
 import { auth } from "@/auth";
-import { getCollections } from "@/lib/db";
 import { CheckInButton } from "@/components/check-in-button";
 import { toggleVerificationTask, completeInspectionVisit } from "@/app/dashboard/staff/actions";
 import { scheduleInspection } from "@/app/dashboard/admin/actions";
@@ -11,17 +8,10 @@ import { DashboardPanels } from "@/components/dashboard/dashboard-panels";
 import { VisitReportForm } from "@/components/visit-report-form";
 import { InspectionReportForm } from "@/components/inspection-report-form";
 import Link from "next/link";
-import { loadDashboardData } from "@/lib/dashboard-data";
+import { hasHappened, loadStaffDashboard, visitDone } from "@/lib/staff-dashboard";
 import { getT } from "@/lib/i18n/server";
 import { formatLagos, toLagosDateTimeLocal } from "@/lib/time";
-import type { Property } from "@/types/models";
 import { SubmitButton } from "@/components/submit-button";
-
-// Visits that need a call first float to the top: never scheduled, or the landlord said
-// the scheduled time doesn't work.
-function needsScheduling(listing: Property) {
-  return !listing.verification.scheduledFor || listing.verification.landlordResponse === "declined";
-}
 
 function PhoneLink({ phone }: { phone?: string }) {
   if (!phone) return <span className="text-foreground/50">no phone on file</span>;
@@ -34,14 +24,6 @@ function PhoneLink({ phone }: { phone?: string }) {
 
 export const dynamic = "force-dynamic";
 
-function daysAgo(days: number): Date {
-  return new Date(Date.now() - days * 24 * 3600 * 1000);
-}
-
-function hasHappened(date?: Date): boolean {
-  return Boolean(date && new Date(date).getTime() <= Date.now());
-}
-
 const TASKS: { key: "videoOfProperty" | "videoOfRoad" | "photos"; label: string }[] = [
   { key: "videoOfProperty", label: "Video of the property" },
   { key: "videoOfRoad", label: "Video of the road to the property" },
@@ -53,77 +35,23 @@ export default async function StaffDashboardPage({ searchParams }: { searchParam
   if (!session?.user) redirect("/login");
   const { all } = await searchParams;
 
-  const { properties, users, inspectionBookings, meetings, meetingFeedback } = await getCollections();
   const t = await getT();
-  const thirtyDaysAgo = daysAgo(30);
-  // Everything that doesn't depend on this user's city runs at once — one database round
-  // trip instead of several in a row.
-  const [found, money, legacyBookings, paidInspections, completedMeetings, completedBookings, myFeedback] =
-    await Promise.all([
-      users.findOne({ _id: new ObjectId(session.user.id) }),
-      // Staff earn referral commissions too, so they get the same wallet and history windows.
-      loadDashboardData(session.user.id, [], t),
-      inspectionBookings.find({ status: "confirmed" }).toArray(),
-      // Meetings (and older inspections) booked through the dashboard need an agent once
-      // the time is agreed and the applicant has paid.
-      meetings.find({ kind: { $in: ["inspection", "meeting"] }, status: "confirmed", paidAt: { $exists: true } }).toArray(),
-      // Inspections finished in the last 30 days, for the agent to rate.
-      meetings.find({ kind: { $in: ["inspection", "meeting"] }, status: "completed", paidAt: { $exists: true }, updatedAt: { $gte: thirtyDaysAgo } }).sort({ updatedAt: -1 }).toArray(),
-      inspectionBookings.find({ status: "completed", scheduledFor: { $gte: thirtyDaysAgo } }).toArray(),
-      meetingFeedback
-        .find({ userId: new ObjectId(session.user.id), targetType: { $in: ["meeting", "inspection_booking"] } })
-        .toArray(),
-    ]);
-  if (!found) redirect("/login");
-  // Older accounts predate referral codes — give them one now.
-  const me = await ensureReferralCode(found);
-  // Staff see their own city by default; "Show all cities" lifts the filter.
-  const base = me.staffBase;
-  const cityFilter = base && all !== "1" ? { "location.state": base } : {};
-  const allPending = await properties
-    .find({ status: "pending_verification", ...cityFilter })
-    .sort({ createdAt: 1 })
-    .toArray();
-  const confirmedBookings = [
-    ...legacyBookings.map((b) => ({ ...b, source: "booking" as const })),
-    ...paidInspections.map((m) => ({ ...m, source: "meeting" as const })),
-  ].sort((a, b) => +new Date(a.scheduledFor ?? 0) - +new Date(b.scheduledFor ?? 0));
-  const pendingListings = [
-    ...allPending.filter(needsScheduling),
-    ...allPending
-      .filter((l) => !needsScheduling(l))
-      .sort((a, b) => +new Date(a.verification.scheduledFor!) - +new Date(b.verification.scheduledFor!)),
-  ];
-  const toScheduleCount = allPending.filter(needsScheduling).length;
-  const visitDone = (l: Property) => Boolean(l.verification.checkedInAt) || hasHappened(l.verification.scheduledFor);
-  const awaitingReportCount = allPending.filter((l) => visitDone(l) && !l.verification.agentReport).length;
-
-  // This agent's inspection reports (rating, notes, photos), by the visit they're about.
-  const reportById = new Map(
-    myFeedback.map((f) => [f.targetId.toString(), { rating: f.rating, comment: f.comment, photoUrls: f.photoUrls }]),
-  );
-  const completed = [
-    ...completedMeetings.map((m) => ({ id: m._id!.toString(), source: "meeting" as const, at: m.scheduledFor ?? m.updatedAt, listingId: m.listingId })),
-    ...completedBookings.map((b) => ({ id: b._id!.toString(), source: "inspection_booking" as const, at: b.scheduledFor ?? b.createdAt, listingId: b.listingId })),
-  ];
-  const completedListings = completed.length
-    ? await properties.find({ _id: { $in: completed.map((c) => c.listingId) } }, { projection: { title: 1, location: 1 } }).toArray()
-    : [];
-  const completedTitle = new Map(completedListings.map((l) => [l._id!.toString(), l.title]));
-
-  const landlordIds = pendingListings.map((l) => l.landlordId);
-  const tenantIds = confirmedBookings.map((b) => b.tenantId);
-  const bookingLandlordIds = confirmedBookings.map((b) => b.landlordId);
-  const bookingListingIds = confirmedBookings.map((b) => b.listingId);
-
-  const [relatedUsers, bookingListings] = await Promise.all([
-    users.find({ _id: { $in: [...landlordIds, ...tenantIds, ...bookingLandlordIds] } }).toArray(),
-    bookingListingIds.length ? properties.find({ _id: { $in: bookingListingIds } }).toArray() : [],
-  ]);
-  const userById = new Map(relatedUsers.map((u) => [u._id!.toString(), u]));
-  const listingById = new Map(
-    [...pendingListings, ...bookingListings].map((l) => [l._id!.toString(), l]),
-  );
+  const data = await loadStaffDashboard(session.user.id, all, t);
+  if (!data) redirect("/login");
+  const {
+    me,
+    money,
+    base,
+    pendingListings,
+    toScheduleCount,
+    awaitingReportCount,
+    confirmedBookings,
+    completed,
+    completedTitle,
+    reportById,
+    userById,
+    listingById,
+  } = data;
 
   return (
     <div className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 sm:px-6 sm:py-12">

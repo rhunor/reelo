@@ -21,3 +21,6 @@ export async function GET(request: Request) {
     { headers: { "Cache-Control": "no-store" } },
   );
 }
+
+// List a property (the website's new-listing form posts here too).
+export { POST } from "@/app/api/listings/route";

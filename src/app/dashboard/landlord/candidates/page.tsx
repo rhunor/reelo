@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { getT } from "@/lib/i18n/server";
 import { redirect } from "next/navigation";
-import { ObjectId } from "mongodb";
 import { auth } from "@/auth";
-import { getCollections } from "@/lib/db";
+import { loadCandidates, requestBadge } from "@/lib/applications";
 import { VerifiedBadge } from "@/components/verified-badge";
 import { PreferCandidateButton } from "@/components/prefer-candidate-button";
 import { InspectionNegotiation } from "@/components/inspection-negotiation";
@@ -18,56 +17,15 @@ export default async function LandlordCandidatesPage() {
   if (!session?.user) redirect("/login");
   const t = await getT();
 
-  const { properties, tickets, users, inspectionBookings, meetings, agreements } = await getCollections();
-
-  const listings = await properties.find({ landlordId: new ObjectId(session.user.id) }).toArray();
-  const listingIds = listings.map((listing) => listing._id!);
-
-  const inquiries =
-    listingIds.length === 0
-      ? []
-      : await tickets
-          .find({ listingId: { $in: listingIds }, userId: { $ne: new ObjectId(session.user.id) }, withdrawnAt: { $exists: false } })
-          .sort({ createdAt: -1 })
-          .toArray();
-
-  const tenantIds = [...new Set(inquiries.map((ticket) => ticket.userId.toString()))].map(
-    (id) => new ObjectId(id),
-  );
-  const tenants = tenantIds.length === 0 ? [] : await users.find({ _id: { $in: tenantIds } }).toArray();
-  const tenantById = new Map(tenants.map((tenant) => [tenant._id!.toString(), tenant]));
-  const listingById = new Map(listings.map((listing) => [listing._id!.toString(), listing]));
-
-  const approvedTicketIds = inquiries
-    .filter((ticket) => (ticket.landlordDecision ?? (ticket.landlordPreferred ? "approved" : undefined)) === "approved")
-    .map((ticket) => ticket._id!);
-  const bookings =
-    approvedTicketIds.length === 0
-      ? []
-      : await inspectionBookings.find({ ticketId: { $in: approvedTicketIds } }).toArray();
-  const bookingByTicketId = new Map(bookings.map((booking) => [booking.ticketId!.toString(), booking]));
-
-  // Who you've already met, and where each payment request stands — so you can scroll
-  // the list and pick who to ask for payment.
-  const [heldMeetings, requests] = approvedTicketIds.length
-    ? await Promise.all([
-        meetings
-          .find({ ticketId: { $in: approvedTicketIds }, status: { $in: ["confirmed", "completed"] }, scheduledFor: { $lte: new Date() } })
-          .sort({ scheduledFor: -1 })
-          .toArray(),
-        agreements.find({ listingId: { $in: listingIds }, ticketId: { $in: approvedTicketIds } }).sort({ createdAt: -1 }).toArray(),
-      ])
-    : [[], []];
-  const metAt = new Map<string, Date>();
-  for (const m of heldMeetings) if (!metAt.has(m.ticketId.toString())) metAt.set(m.ticketId.toString(), m.scheduledFor!);
-  const requestByTicket = new Map<string, (typeof requests)[number]>();
-  for (const r of requests) if (r.ticketId && !requestByTicket.has(r.ticketId.toString())) requestByTicket.set(r.ticketId.toString(), r);
-  const requestLabel = (r: (typeof requests)[number]) =>
-    r.payment.status === "paid_to_reallow" || r.payment.status === "paid_out_to_landlord"
+  const { inquiries, tenantById, listingById, bookingByTicketId, metAt, requestByTicket } = await loadCandidates(session.user.id);
+  const requestLabel = (r: Parameters<typeof requestBadge>[0]) => {
+    const badge = requestBadge(r);
+    return badge === "paid"
       ? { text: t("payReq.badgePaid"), className: "bg-verified/10 text-verified" }
-      : r.status === "superseded" || r.status === "cancelled"
-        ? null
-        : { text: t("payReq.badgeWaiting"), className: "bg-amber-500/10 text-amber-700 dark:text-amber-400" };
+      : badge === "waiting"
+        ? { text: t("payReq.badgeWaiting"), className: "bg-amber-500/10 text-amber-700 dark:text-amber-400" }
+        : null;
+  };
 
   return (
     <div className="mx-auto w-full max-w-3xl flex-1 px-6 py-16">

@@ -1,28 +1,18 @@
 import Link from "next/link";
-import { canActAsLandlord } from "@/lib/reallow-landlord";
 import { notFound, redirect } from "next/navigation";
-import { ObjectId } from "mongodb";
 import { auth } from "@/auth";
-import { getCollections } from "@/lib/db";
 import { VerifiedBadge } from "@/components/verified-badge";
 import { PreferCandidateButton } from "@/components/prefer-candidate-button";
 import { ReportButton } from "@/components/report-button";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatLagos } from "@/lib/time";
-import { redactContactInfo } from "@/lib/contact-guard";
 import { getT } from "@/lib/i18n/server";
-import type { MessageKey } from "@/lib/i18n/dictionaries";
+import { applicantProfileView, isPaidRequest, loadApplicationForOwner } from "@/lib/applications";
 import { RequestPaymentPanel } from "@/components/request-payment-panel";
 import { computeListingCostBreakdown } from "@/lib/fees";
 import { MINIMUM_LEASE_TERM_MONTHS } from "@/lib/listing-verification";
 
 export const dynamic = "force-dynamic";
-
-const EMPLOYMENT: Record<string, MessageKey> = {
-  student: "profile.student",
-  self_employed: "profile.selfEmployed",
-  employed: "profile.employed",
-};
 
 // What a landlord sees when they open an application: only what the applicant chose to
 // make visible on their profile (each field has its own toggle), plus verification status,
@@ -31,60 +21,13 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
   const { id } = await params;
   const session = await auth();
   if (!session?.user) redirect("/login");
-  if (!ObjectId.isValid(id)) notFound();
-
-  const { tickets, properties, users, meetings, agreements } = await getCollections();
-  const ticket = await tickets.findOne({ _id: new ObjectId(id) });
-  if (!ticket?.listingId) notFound();
-  const listing = await properties.findOne({ _id: ticket.listingId });
-  if (!listing || !(await canActAsLandlord(listing.landlordId, session.user))) notFound();
-  // An admin reviewing on behalf of Reallow (the listing's owner), not the landlord themselves.
-  const onBehalfOfReallow = listing.landlordId.toString() !== session.user.id;
-
-  const [applicant, pastMeetings, latestRequest] = await Promise.all([
-    users.findOne({ _id: ticket.userId }),
-    // Meetings with this applicant that have happened — so the landlord sees who they've met.
-    meetings
-      .find({ ticketId: ticket._id, status: { $in: ["confirmed", "completed"] }, scheduledFor: { $lte: new Date() } })
-      .sort({ scheduledFor: -1 })
-      .limit(1)
-      .toArray(),
-    agreements.find({ listingId: listing._id, tenantId: ticket.userId }).sort({ createdAt: -1 }).limit(1).next(),
-  ]);
-  if (!applicant) notFound();
-
-  const p = applicant.profile ?? {};
+  const loaded = await loadApplicationForOwner(id, session.user);
+  if (!loaded) notFound();
+  const { ticket, listing, applicant, decision, onBehalfOfReallow, lastMetAt, latestRequest } = loaded;
   const t = await getT();
-  // Stored choices (gender, marital status) have translated labels; free text stays as typed.
-  const choice = (value?: string) => (value ? t(`profile.${value}` as MessageKey) : undefined);
-  const tp = applicant.tenantProfile?.visibleToLandlords ? applicant.tenantProfile : undefined;
-  const decision = ticket.landlordDecision ?? (ticket.landlordPreferred ? "approved" : undefined);
-  const sharesAnything = Boolean(
-    (p.profilePictureVisible && p.profilePictureUrl) ||
-      (p.occupationVisible && p.occupation) ||
-      (p.employmentStatusVisible && p.employmentStatus) ||
-      (p.genderVisible && p.gender) ||
-      (p.stateOfOriginVisible && p.stateOfOrigin) ||
-      (p.maritalStatusVisible && p.maritalStatus) ||
-      (p.religionVisible && p.religion) ||
-      tp,
-  );
-  // Name only shows once they've chosen to share something about themselves.
-  const displayName = sharesAnything ? (applicant.firstName ?? applicant.name.split(" ")[0]!) : t("app.applicant");
-
-  const fields: Array<[string, string | undefined]> = [
-    [t("profile.employmentStatus"), p.employmentStatusVisible && EMPLOYMENT[p.employmentStatus ?? ""] ? t(EMPLOYMENT[p.employmentStatus ?? ""]!) : undefined],
-    [t("profile.occupation"), p.occupationVisible ? p.occupation : undefined],
-    [t("profile.gender"), p.genderVisible ? choice(p.gender) : undefined],
-    [t("profile.stateOfOrigin"), p.stateOfOriginVisible ? p.stateOfOrigin : undefined],
-    [t("profile.maritalStatus"), p.maritalStatusVisible ? choice(p.maritalStatus) : undefined],
-    [t("profile.religion"), p.religionVisible ? p.religion : undefined],
-    [t("app.employer"), tp?.employer],
-    [t("app.monthlyIncome"), tp?.monthlyIncomeNGN !== undefined ? `₦${tp.monthlyIncomeNGN.toLocaleString()}` : undefined],
-    [t("app.householdSize"), tp?.householdSize !== undefined ? String(tp.householdSize) : undefined],
-    [t("app.pets"), tp?.hasPets === undefined ? undefined : t(tp.hasPets ? "common.yes" : "common.no")],
-  ];
-  const shownFields = fields.filter(([, value]) => value);
+  const view = applicantProfileView(applicant, t);
+  const { displayName } = view;
+  const shownFields = view.fields;
 
   return (
     <div className="mx-auto w-full max-w-2xl flex-1 px-4 py-10 sm:px-6">
@@ -111,7 +54,7 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
       <div className="mt-3 flex items-center gap-4 rounded-2xl border border-line p-5">
         <UserAvatar
           name={displayName}
-          pictureUrl={p.profilePictureVisible ? p.profilePictureUrl : undefined}
+          pictureUrl={view.pictureUrl}
           size={64}
         />
         <div className="min-w-0">
@@ -133,19 +76,19 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
 
       <section className="mt-4 rounded-2xl border border-line p-5">
         <h2 className="text-sm font-semibold">{t("app.shared")}</h2>
-        {shownFields.length === 0 && !tp?.aboutMe ? (
+        {shownFields.length === 0 && !view.aboutMe ? (
           <p className="mt-2 text-sm text-foreground/50">{t("app.sharedNone")}</p>
         ) : (
           <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
             {shownFields.map(([label, value]) => (
               <div key={label}>
                 <dt className="text-xs text-foreground/50">{label}</dt>
-                <dd className="mt-0.5 capitalize">{redactContactInfo(value)}</dd>
+                <dd className="mt-0.5 capitalize">{value}</dd>
               </div>
             ))}
           </dl>
         )}
-        {tp?.aboutMe && <p className="mt-4 text-sm text-foreground/80">{redactContactInfo(tp.aboutMe)}</p>}
+        {view.aboutMe && <p className="mt-4 text-sm text-foreground/80">{view.aboutMe}</p>}
       </section>
 
       <section className="mt-4 rounded-2xl border border-line p-5">
@@ -187,14 +130,14 @@ export default async function ApplicationPage({ params }: { params: Promise<{ id
               estateChargeNGN: listing.estateChargeNGN,
             }).totalNGN
           }
-          lastMetAt={pastMeetings[0]?.scheduledFor ? formatLagos(pastMeetings[0].scheduledFor) : null}
+          lastMetAt={lastMetAt ? formatLagos(lastMetAt) : null}
           available={listing.status === "published"}
           existing={
             latestRequest
               ? {
                   id: latestRequest._id!.toString(),
                   status: latestRequest.status,
-                  paid: latestRequest.payment.status === "paid_to_reallow" || latestRequest.payment.status === "paid_out_to_landlord",
+                  paid: isPaidRequest(latestRequest),
                   requestedAt: formatLagos(latestRequest.paymentRequestedAt ?? latestRequest.createdAt),
                 }
               : null

@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ObjectId } from "mongodb";
 import { auth } from "@/auth";
-import { getCollections } from "@/lib/db";
+import { loadAgreementForViewer } from "@/lib/agreement-view";
 import { SignAgreementForm } from "@/components/sign-agreement-form";
 import { ReviewForm } from "@/components/review-form";
 import { AgreementPayButton } from "@/components/agreement-pay-button";
@@ -13,7 +12,7 @@ import { SaleAgreementDocument } from "@/components/sale-agreement-document";
 import { PrintButton } from "@/components/print-button";
 import { redactContactInfo } from "@/lib/contact-guard";
 import { markAgreementPaidOut } from "@/app/dashboard/admin/actions";
-import { computeAgreementTotal, formatRate } from "@/lib/fees";
+import { formatRate } from "@/lib/fees";
 import { getLocale, getT } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 
@@ -26,49 +25,25 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
   const date = (value: Date | string) => new Date(value).toLocaleDateString(locale === "en" ? "en-NG" : locale);
   const session = await auth();
   if (!session?.user) redirect("/login");
-  if (!ObjectId.isValid(id)) notFound();
+  const viewer = await loadAgreementForViewer(id, session.user);
+  if (!viewer) notFound();
+  const {
+    agreement,
+    listing,
+    tenant,
+    isTenantParty,
+    party,
+    hasSignedAsParty,
+    isSale,
+    closed,
+    showTenantProfile,
+    myReview,
+    documentLandlordName,
+    documentTenantName,
+    documentAddress,
+    documentHouseRules,
+  } = viewer;
 
-  const { agreements, properties, reviews, users } = await getCollections();
-  const agreement = await agreements.findOne({ _id: new ObjectId(id) });
-  if (!agreement) notFound();
-
-  const isStaff = session.user.role === "admin" || session.user.role === "support";
-  const isLandlordParty = agreement.landlordId.toString() === session.user.id;
-  const isTenantParty = agreement.tenantId.toString() === session.user.id;
-  if (!isStaff && !isLandlordParty && !isTenantParty) notFound();
-
-  const listing = await properties.findOne({ _id: agreement.listingId });
-  const tenant = isLandlordParty || isStaff ? await users.findOne({ _id: agreement.tenantId }) : null;
-
-  // Snapshotted values win; agreements created before snapshots existed fall back to
-  // live lookups so they still render a complete document.
-  const needsLiveNames = !agreement.terms.landlordName || !agreement.terms.tenantName;
-  const [liveLandlord, liveTenant] = needsLiveNames
-    ? await Promise.all([
-        users.findOne({ _id: agreement.landlordId }),
-        users.findOne({ _id: agreement.tenantId }),
-      ])
-    : [null, null];
-  const documentLandlordName = agreement.terms.landlordName ?? liveLandlord?.name ?? "The Landlord";
-  const documentTenantName = agreement.terms.tenantName ?? liveTenant?.name ?? "The Tenant";
-  const documentAddress =
-    agreement.terms.propertyAddress ??
-    (listing
-      ? listing.fullAddress ||
-        [listing.location.area, listing.location.city, listing.location.state].filter(Boolean).join(", ")
-      : "the property");
-  const documentHouseRules = agreement.terms.houseRules ?? listing?.dealBreakers ?? [];
-  const showTenantProfile = tenant?.tenantProfile?.visibleToLandlords && (isLandlordParty || isStaff);
-  const myReview =
-    isLandlordParty || isTenantParty
-      ? await reviews.findOne({ agreementId: agreement._id, fromUserId: new ObjectId(session.user.id) })
-      : null;
-
-  const party: "landlord" | "tenant" | null = isLandlordParty ? "landlord" : isTenantParty ? "tenant" : null;
-  const hasSignedAsParty = party ? agreement.signatures.some((s) => s.party === party) : false;
-
-  const isSale = agreement.kind === "sale";
-  const closed = agreement.status === "superseded" || agreement.status === "cancelled";
   const termMonths = isSale
     ? null
     : typeof agreement.terms.leaseEndOrTermMonths === "number"
@@ -77,7 +52,7 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
         })
       : date(agreement.terms.leaseEndOrTermMonths);
 
-  const paymentBreakdown = computeAgreementTotal(agreement.terms);
+  const paymentBreakdown = viewer.breakdown;
   const breakdownLines = [
     { label: t(isSale ? "listing.salePrice" : "txType.rent"), amountNGN: paymentBreakdown.priceNGN },
     ...(paymentBreakdown.cautionFeeNGN > 0 ? [{ label: t("listing.cautionFee"), amountNGN: paymentBreakdown.cautionFeeNGN }] : []),

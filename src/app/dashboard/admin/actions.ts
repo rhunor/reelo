@@ -14,7 +14,6 @@ import {
   notifySavedSearchMatches,
   notifyAdmins,
   notifyListingReviewed,
-  notifyVerificationInspectionScheduled,
   notifyListingStatusChanged,
   notifyRoleChanged,
   notifyIdentityVerified,
@@ -25,15 +24,14 @@ import { SUPPORTED_STATES } from "@/lib/locations";
 function isStaffBase(value: unknown): value is NonNullable<User["staffBase"]> {
   return SUPPORTED_STATES.some((s) => s.value === value);
 }
-import { distanceMeters, CHECK_IN_DISTANCE_WARNING_METERS } from "@/lib/geo";
 import { recomputeVerifiedBadge, runPendingIdCheck } from "@/lib/kyc";
 import { respondToVerificationVisit } from "@/lib/verification-visit";
+import { checkInAtListing as checkInAtListingAsAgent, scheduleVerificationVisit } from "@/lib/staff-tools";
 import { generateReferralCode } from "@/lib/referrals";
 import { z } from "zod";
 import { changeName, isNameLocked, nameSchema } from "@/lib/account-name";
 import { checkEmailAddress } from "@/lib/email-domain";
 import { generateEmailVerificationToken, sendVerificationEmail } from "@/lib/email";
-import { parseLagosDateTimeLocal } from "@/lib/time";
 import type { ListingStatus, User } from "@/types/models";
 
 async function requireAdmin() {
@@ -58,44 +56,9 @@ async function requireAdminOrStaff() {
 // time — it's their arrangement to record, not an admin-only decision.
 export async function scheduleInspection(formData: FormData) {
   await requireAdminOrStaff();
-  const listingId = formData.get("listingId") as string;
-  const scheduledFor = formData.get("scheduledFor") as string;
-  if (!scheduledFor || Number.isNaN(parseLagosDateTimeLocal(scheduledFor).getTime())) {
-    throw new Error("Pick a valid date and time");
-  }
-
-  const { properties, users } = await getCollections();
-  const listing = await properties.findOne({ _id: new ObjectId(listingId) });
-  if (!listing) throw new Error("Listing not found");
-
-  const landlord = await users.findOne({ _id: listing.landlordId });
-  if (!landlord?.verifiedBadge) {
-    throw new Error("This listing's landlord hasn't verified their identity yet");
-  }
-
-  const now = new Date();
-  const scheduledDate = parseLagosDateTimeLocal(scheduledFor);
-
-  // Only acts when the time actually changes. The filter makes this atomic, so a
-  // double-click or re-saving the same time can't notify the landlord twice.
-  const result = await properties.updateOne(
-    { _id: new ObjectId(listingId), "verification.scheduledFor": { $ne: scheduledDate } },
-    {
-      $set: {
-        "verification.scheduledFor": scheduledDate,
-        // Re-confirmation is required any time the date changes, including the first time
-        // it's set — a phone call alone shouldn't be the only record of the agreed time.
-        "verification.landlordConfirmed": false,
-        updatedAt: now,
-      },
-      $unset: { "verification.landlordResponse": "", "verification.landlordRespondedAt": "" },
-    },
-  );
-
-  if (result.modifiedCount === 0) return;
-
-  after(() => notifyVerificationInspectionScheduled(listing, scheduledDate));
-
+  // The checks and the update live in lib/staff-tools.ts, shared with the mobile app.
+  const { changed } = await scheduleVerificationVisit(formData.get("listingId") as string, formData.get("scheduledFor") as string);
+  if (!changed) return;
   revalidatePath("/dashboard/admin");
   revalidatePath("/dashboard/staff");
   revalidatePath("/dashboard");
@@ -150,40 +113,15 @@ export async function approveListing(formData: FormData) {
 
 export async function checkInAtListing(formData: FormData) {
   const staff = await requireAdminOrStaff();
-  const listingId = formData.get("listingId") as string;
-  const lat = Number(formData.get("lat"));
-  const lng = Number(formData.get("lng"));
-
-  const { properties } = await getCollections();
-  const listing = await properties.findOne({ _id: new ObjectId(listingId) });
-  if (!listing) throw new Error("Listing not found");
-
-  const now = new Date();
-  let flagged = false;
-
-  if (listing.location.coordinates) {
-    const distance = distanceMeters(
-      { lat, lng },
-      { lat: listing.location.coordinates[1], lng: listing.location.coordinates[0] },
-    );
-    flagged = distance > CHECK_IN_DISTANCE_WARNING_METERS;
-  }
-
-  await properties.updateOne(
-    { _id: listing._id },
-    {
-      $set: {
-        "verification.checkedInAt": now,
-        "verification.checkedInBy": new ObjectId(staff.id),
-        "verification.checkedInLocation": { lat, lng },
-        updatedAt: now,
-      },
-    },
+  const result = await checkInAtListingAsAgent(
+    staff.id,
+    formData.get("listingId") as string,
+    Number(formData.get("lat")),
+    Number(formData.get("lng")),
   );
-
   revalidatePath("/dashboard/admin");
   revalidatePath("/dashboard/staff");
-  return { flagged };
+  return result;
 }
 
 // Legacy only: payments made before split payments landed in Reallow's account, and this

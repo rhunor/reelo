@@ -138,3 +138,30 @@ export async function revokeRefreshToken(refreshToken: string): Promise<void> {
     { $set: { revokedAt: new Date() } },
   );
 }
+
+// A short-lived link that lets the app open one agreement's full document in the phone's
+// in-app browser (which can't send the Bearer header). It names one agreement and one person,
+// and the agreement is checked again when the link is opened.
+const DOCUMENT_AUDIENCE = "reallow-mobile-document";
+const DOCUMENT_LINK_SECONDS = 10 * 60;
+
+export async function signDocumentLink(agreementId: string, userId: string): Promise<string> {
+  return new SignJWT({ agreementId })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(userId)
+    .setIssuer(ISSUER)
+    .setAudience(DOCUMENT_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime(Math.floor(Date.now() / 1000) + DOCUMENT_LINK_SECONDS)
+    .sign(signingKey());
+}
+
+export async function verifyDocumentLink(token: string): Promise<{ agreementId: string; userId: string } | null> {
+  try {
+    const { payload } = await jwtVerify(token, signingKey(), { issuer: ISSUER, audience: DOCUMENT_AUDIENCE, algorithms: ["HS256"] });
+    if (typeof payload.sub !== "string" || typeof payload.agreementId !== "string") return null;
+    return { agreementId: payload.agreementId, userId: payload.sub };
+  } catch {
+    return null;
+  }
+}
