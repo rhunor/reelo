@@ -15,7 +15,6 @@ import {
   notifyAdmins,
   notifyListingReviewed,
   notifyVerificationInspectionScheduled,
-  notifyVerificationVisitDeclined,
   notifyListingStatusChanged,
   notifyRoleChanged,
   notifyIdentityVerified,
@@ -28,6 +27,7 @@ function isStaffBase(value: unknown): value is NonNullable<User["staffBase"]> {
 }
 import { distanceMeters, CHECK_IN_DISTANCE_WARNING_METERS } from "@/lib/geo";
 import { recomputeVerifiedBadge, runPendingIdCheck } from "@/lib/kyc";
+import { respondToVerificationVisit } from "@/lib/verification-visit";
 import { generateReferralCode } from "@/lib/referrals";
 import { z } from "zod";
 import { changeName, isNameLocked, nameSchema } from "@/lib/account-name";
@@ -418,37 +418,15 @@ export async function updateReportStatus(formData: FormData) {
 
 // The landlord's own confirmation that the date/time Reallow set after calling them is
 // correct — a deliberate extra in-app step, not just relying on the phone call alone.
-async function requireOwnScheduledListing(formData: FormData) {
+// The checks and the update live in lib/verification-visit.ts, shared with the mobile app.
+async function respondAsOwner(formData: FormData, response: "confirmed" | "declined") {
   const session = await auth();
   if (!session?.user) throw new Error("Unauthorized");
-
-  const listingId = formData.get("listingId") as string;
-  const { properties } = await getCollections();
-  const listing = await properties.findOne({ _id: new ObjectId(listingId) });
-  if (!listing) throw new Error("Listing not found");
-  if (listing.landlordId.toString() !== session.user.id) throw new Error("Unauthorized");
-  if (!listing.verification.scheduledFor) throw new Error("No visit has been scheduled yet");
-  return listing;
+  return respondToVerificationVisit(session.user.id, formData.get("listingId") as string, response);
 }
 
 export async function confirmVerificationInspection(formData: FormData) {
-  const listing = await requireOwnScheduledListing(formData);
-  const { properties } = await getCollections();
-  const now = new Date();
-
-  await properties.updateOne(
-    { _id: listing._id },
-    {
-      $set: {
-        "verification.landlordConfirmed": true,
-        "verification.landlordResponse": "confirmed",
-        "verification.landlordRespondedAt": now,
-        updatedAt: now,
-      },
-    },
-  );
-
-  after(() => notifyAdmins("Verification visit confirmed", `The owner of ${listing.title} confirmed their verification visit.`, "/dashboard/staff"));
+  const listing = await respondAsOwner(formData, "confirmed");
   revalidatePath("/dashboard");
   revalidatePath(`/dashboard/landlord/listings/${listing._id}/verification`);
   revalidatePath("/dashboard/staff");
@@ -457,23 +435,7 @@ export async function confirmVerificationInspection(formData: FormData) {
 // "This time doesn't work" — the scheduled time stays on record so staff can see what was
 // declined, and every admin/agent is notified to call the landlord and set a new one.
 export async function declineVerificationInspection(formData: FormData) {
-  const listing = await requireOwnScheduledListing(formData);
-  const { properties } = await getCollections();
-  const now = new Date();
-
-  await properties.updateOne(
-    { _id: listing._id },
-    {
-      $set: {
-        "verification.landlordConfirmed": false,
-        "verification.landlordResponse": "declined",
-        "verification.landlordRespondedAt": now,
-        updatedAt: now,
-      },
-    },
-  );
-  after(() => notifyVerificationVisitDeclined(listing));
-
+  const listing = await respondAsOwner(formData, "declined");
   revalidatePath("/dashboard");
   revalidatePath(`/dashboard/landlord/listings/${listing._id}/verification`);
   revalidatePath("/dashboard/staff");

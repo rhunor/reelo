@@ -1,8 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ObjectId, type Filter } from "mongodb";
 import { auth } from "@/auth";
-import { getCollections } from "@/lib/db";
+import { parseListingSearch, searchListings, type ListingSearchParams } from "@/lib/listing-search";
 import { ListingsMap, type MapListing } from "@/components/listings-map";
 import { ReallowMark } from "@/components/reallow-logo";
 import { RevealGroup, RevealItem, HoverLift } from "@/components/reveal";
@@ -12,75 +11,20 @@ import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { LocationFilterSelects } from "@/components/location-filter-selects";
 import { PropertyRequestButton } from "@/components/property-request-button";
 import { isStaffRole } from "@/lib/roles";
-import type { Property } from "@/types/models";
 
 export const dynamic = "force-dynamic";
-
-function escapeRegex(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-interface ListingsSearchParams {
-  state?: string;
-  city?: string;
-  propertyType?: string;
-  listingType?: string;
-  maxPrice?: string;
-}
 
 export default async function ListingsPage({
   searchParams,
 }: {
-  searchParams: Promise<ListingsSearchParams>;
+  searchParams: Promise<ListingSearchParams>;
 }) {
   const params = await searchParams;
   const t = await getT();
-  const state = params.state?.trim();
-  const city = params.city?.trim();
-  const propertyType = params.propertyType?.trim();
-  const listingType = params.listingType === "rent" || params.listingType === "sale" ? params.listingType : undefined;
-  const maxPrice = params.maxPrice ? Number(params.maxPrice) : undefined;
-  const hasActiveSearch = Boolean(state || city || propertyType || listingType || maxPrice);
-
-  const filter: Filter<Property> = { status: "published" };
-  if (state) filter["location.state"] = new RegExp(`^${escapeRegex(state)}$`, "i");
-  if (city) filter["location.city"] = new RegExp(`^${escapeRegex(city)}$`, "i");
-  if (propertyType) filter.propertyType = new RegExp(`^${escapeRegex(propertyType)}$`, "i");
-  if (listingType) filter.listingType = listingType;
-  if (maxPrice && !Number.isNaN(maxPrice)) filter.priceNGN = { $lte: maxPrice };
-
-  const { properties, savedSearches } = await getCollections();
-  const listings = await properties.find(filter).sort({ createdAt: -1 }).toArray();
-
-  // Zero-result searches are both the signal for "we should notify this user later" and,
-  // in aggregate, the record of demand for locations/types Reallow has no supply in yet.
-  // Only logged for signed-in, non-staff accounts — there's no one to notify otherwise.
+  const search = parseListingSearch(params);
+  const { state, city, propertyType, listingType, hasActiveSearch } = search;
   const session = await auth();
-  if (hasActiveSearch && listings.length === 0) {
-    if (session?.user && !isStaffRole(session.user.role)) {
-      const now = new Date();
-      await savedSearches.updateOne(
-        {
-          userId: new ObjectId(session.user.id),
-          "query.state": state,
-          "query.city": city,
-          "query.propertyType": propertyType,
-          "query.listingType": listingType,
-          "query.maxPriceNGN": maxPrice,
-        },
-        {
-          $setOnInsert: {
-            userId: new ObjectId(session.user.id),
-            query: { state, city, propertyType, listingType, maxPriceNGN: maxPrice },
-            notifiedListingIds: [],
-            createdAt: now,
-          },
-          $set: { resultCountAtSearch: 0, updatedAt: now },
-        },
-        { upsert: true },
-      );
-    }
-  }
+  const listings = await searchListings(search, session);
 
   const mapListings: MapListing[] = listings
     .filter((listing) => listing.location.coordinates)

@@ -6,7 +6,7 @@ import { MINIMUM_LEASE_TERM_MONTHS } from "@/lib/listing-verification";
 import { HEARD_ABOUT_OPTIONS } from "@/lib/acquisition";
 import { INTENTS } from "@/lib/intents";
 import { PASSWORD_RULES } from "@/lib/password-policy";
-import { FAQ_TOPICS } from "@/lib/faqs";
+import { FAQ_TOPICS, topicLabel } from "@/lib/faqs";
 import { FEEDBACK_TAGS, STAFF_FEEDBACK_TAGS } from "@/lib/feedback";
 import { LOCALES } from "@/lib/i18n/locales";
 import { SUPPORT_EMAIL, SUPPORT_PHONES } from "@/lib/contact-info";
@@ -41,7 +41,8 @@ export async function GET() {
     heardAbout: HEARD_ABOUT_OPTIONS.map((o) => o.value),
     intents: INTENTS.map((i) => i.value),
     passwordRules: PASSWORD_RULES.map((r) => r.id),
-    faqTopics: FAQ_TOPICS,
+    // englishLabel is the default subject of a message to Reallow (its team reads English).
+    faqTopics: FAQ_TOPICS.map((topic) => ({ ...topic, englishLabel: topicLabel(topic.id) })),
     feedbackTags: { customer: FEEDBACK_TAGS, staff: STAFF_FEEDBACK_TAGS },
     locales: LOCALES.map((l) => ({ code: l.code, label: l.label })),
     support: { email: SUPPORT_EMAIL, phones: SUPPORT_PHONES },
