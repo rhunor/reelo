@@ -829,3 +829,16 @@ export interface MobileSession {
   createdAt: Date;
   lastUsedAt: Date;
 }
+
+// A phone signed in to the Reallow app that can receive push notifications (Firebase Cloud
+// Messaging). One per FCM token; removed when the app signs out or FCM says it's gone.
+export interface PushDevice {
+  _id?: ObjectId;
+  userId: ObjectId;
+  token: string;
+  platform: "android" | "ios";
+  // The app's language, so pushes arrive in it like the in-app list.
+  locale?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}

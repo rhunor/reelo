@@ -22,6 +22,7 @@ import type {
   Transaction,
   User,
   WithdrawalRequest,
+  PushDevice,
 } from "@/types/models";
 
 const dbName = process.env.MONGODB_DB || "reallow";
@@ -69,6 +70,8 @@ function ensureIndexes(db: Awaited<ReturnType<typeof getDb>>) {
     ["mobileSessions", { tokenHash: 1 }],
     ["mobileSessions", { previousHash: 1 }],
     ["mobileSessions", { userId: 1 }],
+    ["pushDevices", { token: 1 }],
+    ["pushDevices", { userId: 1 }],
   ];
   void Promise.all(specs.map(([name, keys, options]) => db.collection(name).createIndex(keys, options ?? {}))).catch((error) => {
     indexesRequested = false; // try again on a later request
@@ -83,7 +86,12 @@ function withNotificationEmails(collection: Collection<Notification>): Collectio
   const insertOne = collection.insertOne.bind(collection);
   const insertMany = collection.insertMany.bind(collection);
   const queue = (docs: Notification[]) => {
-    const send = () => import("@/lib/notification-email").then((m) => m.emailNotifications(docs));
+    const send = () =>
+      Promise.all([
+        import("@/lib/notification-email").then((m) => m.emailNotifications(docs)),
+        // …and pushed to the recipient's phones when they use the app (no-op until Firebase is set up).
+        import("@/lib/push").then((m) => m.pushNotifications(docs)),
+      ]);
     try {
       after(send);
     } catch {
@@ -126,5 +134,6 @@ export async function getCollections() {
     propertyRequests: db.collection<PropertyRequest>("propertyRequests"),
     emailCampaigns: db.collection<EmailCampaign>("emailCampaigns"),
     mobileSessions: db.collection<MobileSession>("mobileSessions"),
+    pushDevices: db.collection<PushDevice>("pushDevices"),
   };
 }
