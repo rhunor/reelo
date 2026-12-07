@@ -1,13 +1,13 @@
 import { NextResponse, after } from "next/server";
 import { ObjectId } from "mongodb";
-import { auth } from "@/auth";
+import { getApiSession } from "@/lib/api-session";
 import { changeName, nameSchema } from "@/lib/account-name";
 import { getCollections } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { notifyAdmins } from "@/lib/notifications";
 
 export async function POST(request: Request) {
-  const session = await auth();
+  const session = await getApiSession();
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const parsed = nameSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {

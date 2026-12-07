@@ -4,9 +4,13 @@ import { refundMeetingFee } from "@/lib/meetings";
 
 const OPEN_MEETING = ["awaiting_payment", "pending", "confirmed"] as const;
 
+export type DeletionBlocker = "wallet_balance" | "pending_withdrawal" | "payment_in_flight" | "paid_meeting";
+
 // Why an account can't be deleted yet — every one is money still in Reallow's hands for or
-// from this person, which an admin has to settle first so nothing gets lost with the account.
-export async function deletionBlockers(userId: ObjectId): Promise<string[]> {
+// from this person, which has to be settled first so nothing gets lost with the account.
+// The codes are shown to the person themselves in the mobile app; deletionBlockers below
+// words them for the admin page.
+export async function deletionBlockerCodes(userId: ObjectId): Promise<{ codes: DeletionBlocker[]; walletBalanceNGN: number }> {
   const { users, withdrawalRequests, agreements, meetings } = await getCollections();
   const [user, withdrawal, inFlight, paidMeeting] = await Promise.all([
     users.findOne({ _id: userId }, { projection: { walletBalanceNGN: 1 } }),
@@ -18,22 +22,46 @@ export async function deletionBlockers(userId: ObjectId): Promise<string[]> {
     meetings.findOne({ tenantId: userId, status: { $in: [...OPEN_MEETING] }, paidAt: { $exists: true } }, { projection: { _id: 1 } }),
   ]);
 
-  const blockers: string[] = [];
-  const balance = user?.walletBalanceNGN ?? 0;
-  if (balance > 0) blockers.push(`Their wallet still holds ₦${balance.toLocaleString()}.`);
-  if (withdrawal) blockers.push("They have a withdrawal request waiting to be paid or rejected.");
-  if (inFlight) blockers.push("A property payment they're part of hasn't been paid out to the owner yet.");
-  if (paidMeeting) blockers.push("They've paid for a meeting that hasn't happened yet.");
-  return blockers;
+  const codes: DeletionBlocker[] = [];
+  const walletBalanceNGN = user?.walletBalanceNGN ?? 0;
+  if (walletBalanceNGN > 0) codes.push("wallet_balance");
+  if (withdrawal) codes.push("pending_withdrawal");
+  if (inFlight) codes.push("payment_in_flight");
+  if (paidMeeting) codes.push("paid_meeting");
+  return { codes, walletBalanceNGN };
+}
+
+export async function deletionBlockers(userId: ObjectId): Promise<string[]> {
+  const { codes, walletBalanceNGN } = await deletionBlockerCodes(userId);
+  const text: Record<DeletionBlocker, string> = {
+    wallet_balance: `Their wallet still holds ₦${walletBalanceNGN.toLocaleString()}.`,
+    pending_withdrawal: "They have a withdrawal request waiting to be paid or rejected.",
+    payment_in_flight: "A property payment they're part of hasn't been paid out to the owner yet.",
+    paid_meeting: "They've paid for a meeting that hasn't happened yet.",
+  };
+  return codes.map((code) => text[code]);
 }
 
 // Deleting an account wipes everything personal and makes it impossible to sign in, but
 // keeps a bare "Deleted user" record under the same id — agreements, payments, reviews and
 // reports still point at it, and those must stay intact for Reallow's records. The email
 // and phone are freed, so the person could register again from scratch.
-export async function deleteAccount(userId: ObjectId, adminId: ObjectId): Promise<void> {
-  const { users, properties, agreements, meetings, tickets, referralCommissions, notifications, savedSearches } =
-    await getCollections();
+//
+// `deletedBy` is the admin who deleted it, or the person's own id when they deleted their own
+// account from the mobile app (app stores require that option).
+export async function deleteAccount(userId: ObjectId, deletedBy: ObjectId): Promise<void> {
+  const {
+    users,
+    properties,
+    agreements,
+    meetings,
+    tickets,
+    referralCommissions,
+    notifications,
+    savedSearches,
+    mobileSessions,
+    pushDevices,
+  } = await getCollections();
   const target = await users.findOne({ _id: userId });
   if (!target) return;
   const now = new Date();
@@ -50,7 +78,7 @@ export async function deleteAccount(userId: ObjectId, adminId: ObjectId): Promis
       verifiedBadge: false,
       status: "deleted",
       deletedAt: now,
-      deletedBy: adminId,
+      deletedBy,
       createdAt: target.createdAt,
       updatedAt: now,
     },
@@ -60,7 +88,7 @@ export async function deleteAccount(userId: ObjectId, adminId: ObjectId): Promis
   await properties.updateMany({ landlordId: userId, status: { $in: ["published", "pending_verification", "draft"] } }, [
     {
       $set: {
-        takenDown: { at: now, by: adminId, reason: "owner_deleted", previousStatus: "$status" },
+        takenDown: { at: now, by: deletedBy, reason: "owner_deleted", previousStatus: "$status" },
         status: "archived",
         updatedAt: now,
       },
@@ -92,5 +120,8 @@ export async function deleteAccount(userId: ObjectId, adminId: ObjectId): Promis
   await Promise.all([
     notifications.deleteMany({ userId }),
     savedSearches.deleteMany({ userId }),
+    // Signed out of the app on every phone, and no more push notifications.
+    mobileSessions.updateMany({ userId, revokedAt: { $exists: false } }, { $set: { revokedAt: now } }),
+    pushDevices.deleteMany({ userId }),
   ]);
 }

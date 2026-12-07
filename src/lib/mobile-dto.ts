@@ -4,6 +4,7 @@ import type { loadListingForViewer } from "@/lib/listing-viewer";
 import { computeListingCostBreakdown } from "@/lib/fees";
 import { MINIMUM_LEASE_TERM_MONTHS } from "@/lib/listing-verification";
 import { redactContactInfo } from "@/lib/contact-guard";
+import { isNameLocked } from "@/lib/account-name";
 import { displayCompletion, formatDimensions, propertyTypeFields } from "@/lib/property-types";
 
 type IdType = "nin" | "bvn" | "drivers_licence";
@@ -44,6 +45,8 @@ export function ownAccountDto(user: User) {
     firstName: user.firstName ?? user.name.split(" ")[0] ?? "",
     lastName: user.lastName ?? "",
     otherNames: user.otherNames ?? "",
+    // A verified NIN/BVN fixes the name to the one on the ID (lib/account-name.ts).
+    nameLocked: isNameLocked(user),
     email: user.email,
     emailVerified: Boolean(user.emailVerified),
     phone: user.phone ?? "",
