@@ -11,6 +11,7 @@ import { after } from "next/server";
 import { formatLagos } from "@/lib/time";
 import { landlordRecipients } from "@/lib/reallow-landlord";
 import type { Notification } from "@/types/models";
+import { formatFeeWithVat } from "@/lib/fees";
 
 export const MEETINGS_HREF = "/dashboard?panel=meetings";
 const ADMIN_APPLICATIONS_HREF = "/dashboard/admin/applications";
@@ -438,12 +439,12 @@ export async function notifyMeetingProposed(meeting: Meeting, toUserId: ObjectId
     type: "meeting_proposed" as const,
     title: isCounter ? `A different ${noun} time was suggested` : `New ${noun} request`,
     body: needsFee
-      ? `Proposed for ${formatLagos(meeting.proposedTime)}. Pay the ₦${meeting.feeNGN!.toLocaleString()} inspection fee to accept, or suggest another time.`
+      ? `Proposed for ${formatLagos(meeting.proposedTime)}. Pay the ${formatFeeWithVat(meeting.feeNGN!, meeting.vatNGN)} inspection fee to accept, or suggest another time.`
       : `Proposed for ${formatLagos(meeting.proposedTime)}. Accept, decline, or suggest another time.`,
     i18n: {
       title: `notif.req.${isCounter ? "counter" : "new"}.${meeting.kind}`,
       body: needsFee ? "notif.req.bodyPay" : "notif.req.body",
-      vars: { when: formatLagos(meeting.proposedTime), fee: `₦${(meeting.feeNGN ?? 0).toLocaleString()}` },
+      vars: { when: formatLagos(meeting.proposedTime), fee: formatFeeWithVat(meeting.feeNGN ?? 0, meeting.vatNGN) },
     },
     listingId: meeting.listingId,
     href: MEETINGS_HREF,

@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { getCollections } from "@/lib/db";
 import { translator, type MessageKey, type Translator } from "@/lib/i18n/dictionaries";
-import { MEETING_FEE_NGN } from "@/lib/fees";
+import { MEETING_FEE_NGN, meetingAmountDue, vatOn } from "@/lib/fees";
 import type { Property } from "@/types/models";
 
 // Everything the dashboard's Meetings / Transaction history / Wallet windows show, shaped
@@ -25,6 +25,9 @@ export interface CalendarEvent {
   awaitingPayment?: boolean;
   // Applicant's view of the landlord's proposed time: pay this much to accept it.
   feeToAcceptNGN?: number;
+  // What payAmountNGN / feeToAcceptNGN is made of: the inspection fee and the VAT on it.
+  feeNGN?: number;
+  vatNGN?: number;
   // An upcoming meeting either side can cancel (a paid fee is refunded to the applicant).
   canCancel?: boolean;
   paid?: boolean;
@@ -40,6 +43,7 @@ export interface BookableApplication {
   side: "landlord" | "tenant";
   applicantVerified: boolean;
   inspectionFeeNGN: number;
+  inspectionVatNGN: number;
   // Landlord's view: who this accepted applicant is, so several people interested in the
   // same property can be told apart. First name once they've shared anything on their
   // profile (same rule as the application page), otherwise "Applicant 2" etc.
@@ -158,12 +162,14 @@ export async function loadDashboardData(userIdString: string, ownListings: Prope
       payAmountNGN:
         (awaitingPayment && !isPast(at)) ||
         (side === "tenant" && m.kind === "inspection" && m.status === "confirmed" && !m.paidAt && !isPast(at))
-          ? m.feeNGN
+          ? meetingAmountDue(m)
           : undefined,
       feeToAcceptNGN:
         side === "tenant" && m.status === "pending" && m.proposedBy === "landlord" && m.feeNGN && !m.paidAt
-          ? m.feeNGN
+          ? meetingAmountDue(m)
           : undefined,
+      feeNGN: m.feeNGN,
+      vatNGN: m.vatNGN,
       // A request waiting on *my* answer is declined, not cancelled.
       canCancel:
         !isPast(at) &&
@@ -261,6 +267,7 @@ export async function loadDashboardData(userIdString: string, ownListings: Prope
       side: "tenant" as const,
       applicantVerified: Boolean(me?.verifiedBadge),
       inspectionFeeNGN: MEETING_FEE_NGN,
+      inspectionVatNGN: vatOn(MEETING_FEE_NGN),
     })),
     ...applicationsToMe.filter(isApproved).map((t) => ({
       ticketId: t._id!.toString(),
@@ -268,6 +275,7 @@ export async function loadDashboardData(userIdString: string, ownListings: Prope
       side: "landlord" as const,
       applicantVerified: applicantVerified.get(t.userId.toString()) ?? false,
       inspectionFeeNGN: MEETING_FEE_NGN,
+      inspectionVatNGN: vatOn(MEETING_FEE_NGN),
       applicantName:
         sharedFirstName.get(t.userId.toString()) ??
         tr("meetings.applicantNumber", { n: applicantNumber.get(t._id!.toString()) ?? 1 }),

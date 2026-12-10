@@ -10,6 +10,7 @@ import {
 import { creditWallet, walletReference } from "@/lib/wallet";
 import { createRefund } from "@/lib/paystack";
 import { getOrCreateReallowLandlordId } from "@/lib/reallow-landlord";
+import { meetingAmountDue } from "@/lib/fees";
 import type { Meeting, Transaction } from "@/types/models";
 
 export function meetingSide(meeting: Pick<Meeting, "landlordId" | "tenantId">, userId: string) {
@@ -36,12 +37,15 @@ export async function recordMeetingPayment(
   const { meetings, transactions } = await getCollections();
   const now = new Date();
 
-  // The inspection fee pays for Reallow's agent attending — it's Reallow's own revenue.
+  // The inspection fee pays for Reallow's agent attending — it's Reallow's own revenue, and
+  // so is the VAT on it (recorded as its own line).
+  const vatNGN = Math.min(meeting.vatNGN ?? 0, amountNGN);
+  const reallowId = await getOrCreateReallowLandlordId();
   const { insertedId } = await transactions.insertOne({
     type: "inspection_fee",
-    amountNGN,
+    amountNGN: amountNGN - vatNGN,
     payerId: meeting.tenantId,
-    payeeId: await getOrCreateReallowLandlordId(),
+    payeeId: reallowId,
     listingId: meeting.listingId,
     meetingId: meeting._id,
     provider,
@@ -49,6 +53,20 @@ export async function recordMeetingPayment(
     status: "success",
     createdAt: now,
   });
+  if (vatNGN > 0) {
+    await transactions.insertOne({
+      type: "vat",
+      amountNGN: vatNGN,
+      payerId: meeting.tenantId,
+      payeeId: reallowId,
+      listingId: meeting.listingId,
+      meetingId: meeting._id,
+      provider,
+      providerReference: reference,
+      status: "success",
+      createdAt: now,
+    });
+  }
 
   const paid = {
     paidAt: now,
@@ -107,6 +125,8 @@ export async function refundMeetingFee(meeting: Meeting): Promise<void> {
     { $set: { refundedAt: now, refundedVia: byCard ? "card" : "wallet", updatedAt: now } },
   );
   if (claimed.modifiedCount !== 1) return;
+  // Everything they paid — the fee and the VAT on it.
+  const amountNGN = meetingAmountDue(meeting);
 
   let failed = false;
   if (byCard) {
@@ -119,16 +139,16 @@ export async function refundMeetingFee(meeting: Meeting): Promise<void> {
       await meetings.updateOne({ _id: meeting._id }, { $set: { refundFailed: true } });
       await notifyAdmins(
         "Refund needs attention",
-        `The ₦${meeting.feeNGN.toLocaleString()} inspection fee for a cancelled meeting couldn't be refunded automatically (${(error as Error).message}). Refund it from the Paystack dashboard.`,
+        `The ₦${amountNGN.toLocaleString()} inspection fee for a cancelled meeting couldn't be refunded automatically (${(error as Error).message}). Refund it from the Paystack dashboard.`,
         "/dashboard/admin",
       );
     }
   } else {
-    await creditWallet(meeting.tenantId, meeting.feeNGN);
+    await creditWallet(meeting.tenantId, amountNGN);
   }
   await transactions.insertOne({
     type: "inspection_fee_refund",
-    amountNGN: meeting.feeNGN,
+    amountNGN,
     payerId: meeting.tenantId,
     payeeId: meeting.tenantId,
     listingId: meeting.listingId,
@@ -138,5 +158,5 @@ export async function refundMeetingFee(meeting: Meeting): Promise<void> {
     status: failed ? "failed" : "success",
     createdAt: now,
   });
-  await notifyMeetingRefunded(meeting, meeting.feeNGN, byCard ? "card" : "wallet");
+  await notifyMeetingRefunded(meeting, amountNGN, byCard ? "card" : "wallet");
 }

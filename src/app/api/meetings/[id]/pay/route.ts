@@ -7,6 +7,7 @@ import { initializeTransaction } from "@/lib/paystack";
 import { recordMeetingPayment } from "@/lib/meetings";
 import { creditWallet, debitWallet, walletReference } from "@/lib/wallet";
 import { appBaseUrl } from "@/lib/email";
+import { meetingAmountDue } from "@/lib/fees";
 
 const schema = z.object({ method: z.enum(["wallet", "card"]), intent: z.enum(["accept"]).optional() });
 
@@ -56,9 +57,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     meeting.acceptOnPayment = true;
   }
 
+  // The fee plus the VAT on it.
+  const amountNGN = meetingAmountDue(meeting);
+
   if (parsed.data.method === "wallet") {
     const userId = new ObjectId(session.user.id);
-    if (!(await debitWallet(userId, meeting.feeNGN))) {
+    if (!(await debitWallet(userId, amountNGN))) {
       return NextResponse.json({ error: "Your wallet balance doesn't cover this" }, { status: 400 });
     }
     // Claim the meeting as paid before recording — if another payment already landed in
@@ -68,12 +72,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       { $set: { paidAt: new Date() } },
     );
     if (claimed.modifiedCount !== 1) {
-      await creditWallet(userId, meeting.feeNGN);
+      await creditWallet(userId, amountNGN);
       return NextResponse.json({ error: "Already paid" }, { status: 409 });
     }
     await recordMeetingPayment(meeting, {
       reference: walletReference("inspection", meeting._id!),
-      amountNGN: meeting.feeNGN,
+      amountNGN,
       provider: "wallet",
     });
     return NextResponse.json({ success: true });
@@ -82,7 +86,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const { authorizationUrl } = await initializeTransaction({
       email: session.user.email,
-      amountKobo: meeting.feeNGN * 100,
+      amountKobo: amountNGN * 100,
       reference: `meeting_${meeting._id}_${Date.now()}`,
       callbackUrl: `${appBaseUrl()}/dashboard?panel=meetings`,
       metadata: { kind: "meeting_inspection_fee", meetingId: meeting._id!.toString() },

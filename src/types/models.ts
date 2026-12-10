@@ -368,6 +368,9 @@ export interface Meeting {
   proposedBy: "landlord" | "tenant";
   scheduledFor?: Date;
   feeNGN?: number;
+  // VAT on feeNGN, set when the meeting is booked; the applicant pays feeNGN + vatNGN
+  // (meetingAmountDue). Absent on meetings booked before VAT was added.
+  vatNGN?: number;
   paidAt?: Date;
   paymentMethod?: "wallet" | "card";
   transactionId?: ObjectId;
@@ -556,6 +559,8 @@ export interface Agreement {
     // Reallow's service-charge rate at creation time, so a later rate change never alters
     // an existing agreement. Older agreements fall back to the current rent rate.
     serviceChargeRate?: number;
+    // VAT rate on the service charge at creation time (same reason as above).
+    vatRate?: number;
     leaseStart: Date;
     leaseEndOrTermMonths: number | Date;
     // Free-text additional terms on top of the standard clauses in the generated document
@@ -598,6 +603,7 @@ export type TransactionType =
   | "deposit"
   | "estate_charge"
   | "platform_commission"
+  | "vat"
   | "legal_fee"
   | "listing_verification"
   | "inspection_fee"

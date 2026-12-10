@@ -187,7 +187,7 @@ export function TenancyAgreementDocument({
       <Clause number={next()} title="Reallow's role">
         <p>
           Reallow arranged this agreement and provided the checkout for the payments above, which
-          Paystack settled directly to the Landlord; Reallow receives only its service charge. Once rent has been
+          Paystack settled directly to the Landlord; Reallow receives only its service charge{terms.vatRate ? " and the VAT on it" : ""}. Once rent has been
           paid and the Tenant has taken possession, day-to-day matters
           under this tenancy are between the Landlord and the Tenant, in line with Reallow&apos;s
           Terms of Use.

@@ -15,6 +15,25 @@ export function getServiceChargeRate(listingType: ListingType = "rent"): number 
   return SERVICE_CHARGE_RATE[listingType];
 }
 
+// VAT is charged on Reallow's own fees only — the service charge and the inspection fee —
+// never on the rent, caution fee, estate charge or sale price, which are the owner's.
+export const VAT_RATE = 0.075;
+
+export function vatOn(amountNGN: number, rate: number = VAT_RATE): number {
+  return Math.round(amountNGN * rate);
+}
+
+// What the applicant pays for a meeting/inspection: the fee plus VAT on it. Meetings booked
+// before VAT was added have no vatNGN and are charged (and refunded) the fee alone.
+export function meetingAmountDue(meeting: { feeNGN?: number; vatNGN?: number }): number {
+  return (meeting.feeNGN ?? 0) + (meeting.vatNGN ?? 0);
+}
+
+// "₦10,000 (+ ₦750 VAT)" — how a meeting fee is quoted in hints and notifications.
+export function formatFeeWithVat(feeNGN: number, vatNGN?: number): string {
+  return vatNGN ? `₦${feeNGN.toLocaleString()} (+ ₦${vatNGN.toLocaleString()} VAT)` : `₦${feeNGN.toLocaleString()}`;
+}
+
 export function formatRate(rate: number): string {
   return `${Math.round(rate * 1000) / 10}%`;
 }
@@ -64,11 +83,14 @@ export interface ListingCostBreakdown {
   estateChargeNGN: number;
   serviceChargeRate: number;
   serviceChargeNGN: number;
+  // VAT on the service charge only.
+  vatRate: number;
+  vatNGN: number;
   // What the tenant/buyer pays in total.
   totalNGN: number;
   // What reaches the landlord/seller: everything except Reallow's service charge.
   toOwnerNGN: number;
-  // What Reallow keeps — the service charge.
+  // What Reallow receives — the service charge plus the VAT on it.
   toReallowNGN: number;
 }
 
@@ -81,6 +103,7 @@ export function computeListingCostBreakdown({
   cautionFeeNGN = 0,
   estateChargeNGN = 0,
   serviceChargeRate,
+  vatRate,
 }: {
   listingType?: ListingType;
   priceNGN: number;
@@ -88,12 +111,15 @@ export function computeListingCostBreakdown({
   estateChargeNGN?: number;
   // Override for agreements that recorded the rate they were created at.
   serviceChargeRate?: number;
+  vatRate?: number;
 }): ListingCostBreakdown {
   const isRent = listingType === "rent";
   const caution = isRent ? cautionFeeNGN : 0;
   const estate = isRent ? estateChargeNGN : 0;
   const rate = serviceChargeRate ?? getServiceChargeRate(listingType);
   const serviceChargeNGN = Math.round(priceNGN * rate);
+  const vat = vatRate ?? VAT_RATE;
+  const vatNGN = vatOn(serviceChargeNGN, vat);
   const toOwnerNGN = priceNGN + caution + estate;
 
   return {
@@ -103,9 +129,11 @@ export function computeListingCostBreakdown({
     estateChargeNGN: estate,
     serviceChargeRate: rate,
     serviceChargeNGN,
-    totalNGN: toOwnerNGN + serviceChargeNGN,
+    vatRate: vat,
+    vatNGN,
+    totalNGN: toOwnerNGN + serviceChargeNGN + vatNGN,
     toOwnerNGN,
-    toReallowNGN: serviceChargeNGN,
+    toReallowNGN: serviceChargeNGN + vatNGN,
   };
 }
 
@@ -116,6 +144,7 @@ export function computeAgreementTotal(terms: {
   depositNGN?: number;
   estateChargeNGN?: number;
   serviceChargeRate?: number;
+  vatRate?: number;
   listingType?: "rent" | "sale";
 }): ListingCostBreakdown {
   return computeListingCostBreakdown({
@@ -124,5 +153,8 @@ export function computeAgreementTotal(terms: {
     cautionFeeNGN: terms.depositNGN,
     estateChargeNGN: terms.estateChargeNGN,
     serviceChargeRate: terms.serviceChargeRate,
+    // Agreements drafted before VAT was added have no vatRate: they were (or will be) paid
+    // without VAT, so their totals and receipts stay exactly as they were.
+    vatRate: terms.vatRate ?? 0,
   });
 }

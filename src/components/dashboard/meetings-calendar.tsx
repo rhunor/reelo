@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PayChoice } from "@/components/pay-choice";
+import { PaymentBreakdown } from "@/components/payment-breakdown";
+import { formatFeeWithVat, formatRate, VAT_RATE } from "@/lib/fees";
 import { MeetingFeedbackForm } from "@/components/dashboard/meeting-feedback-form";
 import { LAGOS_TIME_ZONE, toLagosDateTimeLocal } from "@/lib/time";
 import type { BookableApplication, CalendarEvent } from "@/lib/dashboard-data";
@@ -83,6 +85,24 @@ function dotClass(event: CalendarEvent) {
 }
 
 // Shown wherever the meeting fee is asked for: what the money actually pays for.
+// "Inspection fee / VAT (7.5% of inspection fee) / Total" above a pay button. Meetings booked
+// before VAT was added have no VAT line.
+function FeeBreakdown({ t, feeNGN, vatNGN }: { t: T; feeNGN?: number; vatNGN?: number }) {
+  if (!feeNGN) return null;
+  return (
+    <div className="my-2">
+      <PaymentBreakdown
+        lines={[
+          { label: t("txType.inspection_fee"), amountNGN: feeNGN },
+          ...(vatNGN ? [{ label: t("meetings.vat", { rate: formatRate(VAT_RATE) }), amountNGN: vatNGN }] : []),
+        ]}
+        totalNGN={feeNGN + (vatNGN ?? 0)}
+        totalLabel={t("agreement.total")}
+      />
+    </div>
+  );
+}
+
 function FeeDisclaimer({ t }: { t: T }) {
   return <p className="mt-1 text-[11px] leading-relaxed text-foreground/50">{t("meetings.feeDisclaimer")}</p>;
 }
@@ -150,7 +170,7 @@ export function EventCard({ event, walletBalanceNGN }: { event: CalendarEvent; w
       )}
       {event.feeToAcceptNGN !== undefined && event.myTurn && (
         <p className="mt-2 text-xs text-foreground/60">
-          {t("meetings.feeAcceptHint", { fee: `₦${event.feeToAcceptNGN.toLocaleString()}` })}
+          {t("meetings.feeAcceptHint", { fee: formatFeeWithVat(event.feeNGN ?? event.feeToAcceptNGN, event.vatNGN) })}
         </p>
       )}
       {event.feeToAcceptNGN !== undefined && event.myTurn && (
@@ -190,6 +210,8 @@ export function EventCard({ event, walletBalanceNGN }: { event: CalendarEvent; w
             </button>
           </div>
           {payingToAccept && event.feeToAcceptNGN !== undefined && (
+            <>
+            <FeeBreakdown t={t} feeNGN={event.feeNGN} vatNGN={event.vatNGN} />
             <PayChoice
               endpoint={`/api/meetings/${event.id}/pay`}
               amountNGN={event.feeToAcceptNGN}
@@ -197,6 +219,7 @@ export function EventCard({ event, walletBalanceNGN }: { event: CalendarEvent; w
               extraBody={{ intent: "accept" }}
               label={t("meetings.payFee", { amount: `₦${event.feeToAcceptNGN.toLocaleString()}` })}
             />
+            </>
           )}
           {countering && (
             <div className="flex flex-wrap items-center gap-2">
@@ -237,6 +260,7 @@ export function EventCard({ event, walletBalanceNGN }: { event: CalendarEvent; w
           <div className="mb-2">
             <FeeDisclaimer t={t} />
           </div>
+          <FeeBreakdown t={t} feeNGN={event.feeNGN} vatNGN={event.vatNGN} />
           <PayChoice
             endpoint={`/api/meetings/${event.id}/pay`}
             amountNGN={event.payAmountNGN}
@@ -302,7 +326,7 @@ export function MeetingsCalendar({
   const [bookError, setBookError] = useState<string | null>(null);
   const [bookSent, setBookSent] = useState(false);
   // The applicant's request is created but held until they pay the inspection fee.
-  const [payFor, setPayFor] = useState<{ id: string; amountNGN: number } | null>(null);
+  const [payFor, setPayFor] = useState<{ id: string; amountNGN: number; feeNGN?: number; vatNGN?: number } | null>(null);
   const selectedApp = bookable.find((b) => b.ticketId === ticketId);
 
   const eventsByDay = useMemo(() => {
@@ -359,7 +383,7 @@ export function MeetingsCalendar({
     setSending(false);
     if (!res.ok) return setBookError(data?.error ?? t("meetings.requestFailed"));
     if (data?.needsPayment) {
-      setPayFor({ id: data.id, amountNGN: data.amountNGN });
+      setPayFor({ id: data.id, amountNGN: data.amountNGN, feeNGN: data.feeNGN, vatNGN: data.vatNGN });
       return;
     }
     setBookSent(true);
@@ -452,6 +476,7 @@ export function MeetingsCalendar({
                 <p className="text-sm">{t("meetings.payToSend")}</p>
                 <FeeDisclaimer t={t} />
               </div>
+              <FeeBreakdown t={t} feeNGN={payFor.feeNGN} vatNGN={payFor.vatNGN} />
               <PayChoice
                 endpoint={`/api/meetings/${payFor.id}/pay`}
                 amountNGN={payFor.amountNGN}
@@ -496,7 +521,7 @@ export function MeetingsCalendar({
               </label>
               <p className="text-xs text-foreground/50">
                 {t(selectedApp?.side === "landlord" ? "meetings.feeHintLandlord" : "meetings.feeHintTenant", {
-                  fee: `₦${(selectedApp?.inspectionFeeNGN ?? 0).toLocaleString()}`,
+                  fee: formatFeeWithVat(selectedApp?.inspectionFeeNGN ?? 0, selectedApp?.inspectionVatNGN),
                 })}
               </p>
               <FeeDisclaimer t={t} />

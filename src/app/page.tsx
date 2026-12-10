@@ -5,7 +5,7 @@ import { SellingHero } from "@/components/home/selling-hero";
 import { PeopleSlideshow } from "@/components/home/people-slideshow";
 import { FaqList } from "@/components/faq-list";
 import { Reveal, RevealGroup, RevealItem } from "@/components/reveal";
-import { formatRate, getServiceChargeRate } from "@/lib/fees";
+import { formatRate, getServiceChargeRate, VAT_RATE } from "@/lib/fees";
 import { translatedTopics } from "@/lib/faqs";
 import { PEOPLE_PHOTOS, UNSPLASH } from "@/lib/home-photos";
 
@@ -198,6 +198,7 @@ export default async function Home() {
                 {t("home.transparencyIntro", {
                   rentRate: formatRate(getServiceChargeRate("rent")),
                   saleRate: formatRate(getServiceChargeRate("sale")),
+                  vatRate: formatRate(VAT_RATE),
                 })}
               </>
             }

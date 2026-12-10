@@ -86,6 +86,9 @@ export default async function AgreementPage({ params }: { params: Promise<{ id: 
       label: t("listing.serviceCharge", { rate: formatRate(paymentBreakdown.serviceChargeRate) }),
       amountNGN: paymentBreakdown.serviceChargeNGN,
     },
+    ...(paymentBreakdown.vatNGN > 0
+      ? [{ label: t("listing.vat", { rate: formatRate(paymentBreakdown.vatRate) }), amountNGN: paymentBreakdown.vatNGN }]
+      : []),
   ];
 
   return (

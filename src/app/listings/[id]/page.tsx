@@ -183,6 +183,12 @@ export default async function ListingDetailPage({
                   </dt>
                   <dd className="font-mono">₦{costBreakdown.serviceChargeNGN.toLocaleString()}</dd>
                 </div>
+                <div className="flex items-baseline justify-between">
+                  <dt className="text-foreground/70">
+                    + {t("listing.vat", { rate: formatRate(costBreakdown.vatRate) })}
+                  </dt>
+                  <dd className="font-mono">₦{costBreakdown.vatNGN.toLocaleString()}</dd>
+                </div>
                 <div className="mt-1 flex items-baseline justify-between border-t border-line pt-2 font-medium">
                   <dt>{t("listing.totalPayable")}</dt>
                   <dd className="font-mono">₦{costBreakdown.totalNGN.toLocaleString()}</dd>

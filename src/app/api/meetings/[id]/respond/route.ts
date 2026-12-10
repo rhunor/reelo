@@ -7,6 +7,7 @@ import { getCollections } from "@/lib/db";
 import { meetingNeedsFee, meetingSide } from "@/lib/meetings";
 import { notifyMeetingConfirmed, notifyMeetingDeclined, notifyMeetingPaid, notifyMeetingProposed } from "@/lib/notifications";
 import { parseLagosDateTimeLocal } from "@/lib/time";
+import { meetingAmountDue } from "@/lib/fees";
 
 const schema = z.union([
   z.object({ action: z.literal("accept") }),
@@ -57,7 +58,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (parsed.data.action === "accept") {
     if (applicantMustPay) {
       return NextResponse.json(
-        { error: "Pay the inspection fee to accept this meeting", needsPayment: true, amountNGN: meeting.feeNGN },
+        { error: "Pay the inspection fee to accept this meeting", needsPayment: true, amountNGN: meetingAmountDue(meeting) },
         { status: 402 },
       );
     }
@@ -96,7 +97,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       { _id: meeting._id },
       { $set: { proposedTime, proposedBy: side, status: "awaiting_payment", respondedAt: now, updatedAt: now } },
     );
-    return NextResponse.json({ success: true, needsPayment: true, amountNGN: meeting.feeNGN });
+    return NextResponse.json({ success: true, needsPayment: true, amountNGN: meetingAmountDue(meeting) });
   }
   await meetings.updateOne(
     { _id: meeting._id },

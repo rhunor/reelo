@@ -4,7 +4,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { getCollections } from "@/lib/db";
 import { MINIMUM_LEASE_TERM_MONTHS } from "@/lib/listing-verification";
-import { capCautionFee, getServiceChargeRate } from "@/lib/fees";
+import { capCautionFee, getServiceChargeRate, VAT_RATE } from "@/lib/fees";
 import { isStaffRole } from "@/lib/roles";
 
 const schema = z.object({
@@ -93,6 +93,7 @@ export async function POST(request: Request) {
       estateChargeNGN: parsed.data.estateChargeNGN,
       state: listing.location.state,
       serviceChargeRate: getServiceChargeRate("rent"),
+      vatRate: VAT_RATE,
       leaseStart: new Date(parsed.data.leaseStart),
       leaseEndOrTermMonths: parsed.data.leaseTermMonths,
       responsibilities: parsed.data.responsibilities?.trim() ?? "",

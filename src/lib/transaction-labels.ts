@@ -5,6 +5,7 @@ export const TRANSACTION_TYPE_LABEL: Record<TransactionType, string> = {
   deposit: "Caution fee",
   estate_charge: "Estate charge",
   platform_commission: "Reallow service charge",
+  vat: "VAT",
   legal_fee: "Legal fee",
   listing_verification: "Listing verification fee",
   inspection_fee: "Inspection fee",

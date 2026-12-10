@@ -4,7 +4,7 @@ import { ObjectId } from "mongodb";
 import { z } from "zod";
 import { auth } from "@/auth";
 import { getCollections } from "@/lib/db";
-import { getInspectionFee, MEETING_FEE_NGN } from "@/lib/fees";
+import { getInspectionFee, MEETING_FEE_NGN, meetingAmountDue, vatOn } from "@/lib/fees";
 import { notifyMeetingProposed } from "@/lib/notifications";
 import { isStaffRole } from "@/lib/roles";
 import { parseLagosDateTimeLocal } from "@/lib/time";
@@ -93,7 +93,7 @@ export async function POST(request: Request) {
   const unpaid = await meetings.findOne({ ticketId: ticket._id, kind: parsed.data.kind, status: "awaiting_payment" });
   if (unpaid && side === "tenant") {
     await meetings.updateOne({ _id: unpaid._id }, { $set: { proposedTime, updatedAt: new Date() } });
-    return NextResponse.json({ success: true, id: unpaid._id!.toString(), needsPayment: true, amountNGN: unpaid.feeNGN });
+    return NextResponse.json({ success: true, id: unpaid._id!.toString(), needsPayment: true, amountNGN: meetingAmountDue(unpaid), feeNGN: unpaid.feeNGN, vatNGN: unpaid.vatNGN });
   }
 
   const open = await meetings.findOne({
@@ -143,6 +143,8 @@ export async function POST(request: Request) {
     proposedTime,
     proposedBy: side,
     feeNGN: carried?.feeNGN ?? feeNGN,
+    // A carried-over fee keeps whatever VAT was paid with it.
+    ...(carried ? (carried.vatNGN ? { vatNGN: carried.vatNGN } : {}) : { vatNGN: vatOn(feeNGN) }),
     ...(carried
       ? { paidAt: carried.paidAt, paymentMethod: carried.paymentMethod, transactionId: carried.transactionId }
       : {}),
@@ -152,7 +154,7 @@ export async function POST(request: Request) {
   const { insertedId } = await meetings.insertOne(meeting);
 
   if (awaitingPayment) {
-    return NextResponse.json({ success: true, id: insertedId.toString(), needsPayment: true, amountNGN: feeNGN });
+    return NextResponse.json({ success: true, id: insertedId.toString(), needsPayment: true, amountNGN: meetingAmountDue(meeting), feeNGN: meeting.feeNGN, vatNGN: meeting.vatNGN });
   }
 
   await notifyMeetingProposed(

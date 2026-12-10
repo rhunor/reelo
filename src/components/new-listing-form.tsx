@@ -560,6 +560,7 @@ function ListingReview({
             breakdown.serviceChargeNGN,
             "text-foreground/80",
           )}
+          {row(t("listing.vat", { rate: formatRate(breakdown.vatRate) }), breakdown.vatNGN, "text-foreground/80")}
           {row(
             t("form.totalParty", { party }),
             breakdown.totalNGN,

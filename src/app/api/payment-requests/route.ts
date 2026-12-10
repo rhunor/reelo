@@ -5,7 +5,7 @@ import { z } from "zod";
 import { auth } from "@/auth";
 import { getCollections } from "@/lib/db";
 import { canActAsLandlord } from "@/lib/reallow-landlord";
-import { getServiceChargeRate } from "@/lib/fees";
+import { getServiceChargeRate, VAT_RATE } from "@/lib/fees";
 import { formatDimensions } from "@/lib/property-types";
 import { MINIMUM_LEASE_TERM_MONTHS } from "@/lib/listing-verification";
 import { notifyPaymentRequested } from "@/lib/notifications";
@@ -109,6 +109,7 @@ export async function POST(request: Request) {
       estateChargeNGN: isSale ? undefined : listing.estateChargeNGN,
       state: listing.location.state,
       serviceChargeRate: getServiceChargeRate(isSale ? "sale" : "rent"),
+      vatRate: VAT_RATE,
       leaseStart,
       leaseEndOrTermMonths: isSale ? 0 : termMonths,
       responsibilities: "",

@@ -99,7 +99,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       amountKobo: breakdown.totalNGN * 100,
       reference,
       ...(settlement.kind === "subaccount"
-        ? { subaccount: settlement.code, transactionChargeKobo: breakdown.serviceChargeNGN * 100 }
+        ? { subaccount: settlement.code, transactionChargeKobo: breakdown.toReallowNGN * 100 }
         : {}),
       callbackUrl: `${appBaseUrl()}/agreements/${agreement._id}`,
       metadata: {

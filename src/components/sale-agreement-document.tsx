@@ -75,7 +75,7 @@ export function SaleAgreementDocument({
 
       <Clause number={next()} title="Price">
         <p>
-          The purchase price is <strong>{naira(terms.rentNGN)}</strong>. Reallow&apos;s service charge is paid
+          The purchase price is <strong>{naira(terms.rentNGN)}</strong>. Reallow&apos;s service charge{terms.vatRate ? " (plus VAT on it)" : ""} is paid
           by the Buyer on top of this price and is not deducted from the Seller&apos;s amount.
         </p>
       </Clause>
@@ -85,7 +85,7 @@ export function SaleAgreementDocument({
           The Buyer pays the full amount through Reallow&apos;s checkout, processed by Paystack — never
           directly to the Seller in cash or by private transfer. At the moment of payment, Paystack
           settles the purchase price straight to the Seller&apos;s verified bank account and only
-          Reallow&apos;s service charge to Reallow. Reallow never holds the Buyer&apos;s money.
+          Reallow&apos;s service charge{terms.vatRate ? " and the VAT on it" : ""} to Reallow. Reallow never holds the Buyer&apos;s money.
         </p>
       </Clause>
 

@@ -113,7 +113,7 @@ export async function recordAgreementPayment(
   }
 
   // Rent/caution fee/estate charge are the owner's (settled to their subaccount by the
-  // split); the service charge is Reallow's own revenue.
+  // split); the service charge and the VAT on it go to Reallow.
   const lineItems: Array<{ type: TransactionType; amountNGN: number; payeeId: ObjectId }> = [
     { type: isSale ? "sale_price" : "rent", amountNGN: breakdown.priceNGN, payeeId: agreement.landlordId },
     ...(breakdown.cautionFeeNGN > 0
@@ -123,6 +123,7 @@ export async function recordAgreementPayment(
       ? [{ type: "estate_charge" as TransactionType, amountNGN: breakdown.estateChargeNGN, payeeId: agreement.landlordId }]
       : []),
     { type: "platform_commission", amountNGN: breakdown.serviceChargeNGN, payeeId: reallowId },
+    ...(breakdown.vatNGN > 0 ? [{ type: "vat" as TransactionType, amountNGN: breakdown.vatNGN, payeeId: reallowId }] : []),
   ];
 
   await transactions.insertMany(
