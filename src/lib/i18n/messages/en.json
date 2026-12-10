@@ -1155,6 +1155,8 @@
   "unlist.failed": "Couldn't update the listing — try again.",
   "unlist.relist": "Relist property",
   "unlist.youUnlisted": "You unlisted this property — it isn't visible to anyone.",
+  "upload.addPhotos": "Add photos",
+  "upload.addVideos": "Add videos",
   "upload.uploading": "Uploading…",
   "visit.back": "Back to your dashboard",
   "visit.confirmed": "You've confirmed this time. A Reallow agent will see you then.",

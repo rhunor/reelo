@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
+import { FilePickButton } from "@/components/file-pick-button";
 
 // `capture="environment"` opens the phone's rear camera straight away (desktop browsers
 // still show a file picker) — used for on-site photos in field agents' visit reports.
@@ -18,8 +19,8 @@ export function PhotoUploader({
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
+  async function handleFiles(files: File[]) {
+    if (files.length === 0) return;
     setError(null);
     setUploading(true);
 
@@ -32,7 +33,7 @@ export function PhotoUploader({
       const { cloudName, apiKey, timestamp, signature, folder } = await signatureRes.json();
 
       const uploadedUrls: string[] = [];
-      for (const file of Array.from(files)) {
+      for (const file of files) {
         const formData = new FormData();
         formData.append("file", file);
         formData.append("api_key", apiKey);
@@ -63,14 +64,13 @@ export function PhotoUploader({
 
   return (
     <div>
-      <input
-        type="file"
+      <FilePickButton
         accept="image/*"
-        multiple
         capture={capture}
         disabled={uploading}
-        onChange={(event) => handleFiles(event.target.files)}
-        className="text-sm"
+        icon={capture ? "camera" : "photo"}
+        label={t(capture ? "camera.take" : "upload.addPhotos")}
+        onFiles={handleFiles}
       />
       {uploading && <p className="mt-1 text-xs text-foreground/50">{t("upload.uploading")}</p>}
       {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
