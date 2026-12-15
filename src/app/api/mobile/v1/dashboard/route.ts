@@ -7,7 +7,7 @@ import { ensureReferralCode } from "@/lib/referrals";
 import { getT } from "@/lib/i18n/server";
 import { isStaffRole } from "@/lib/roles";
 import { listingCardDto, ownListingDto } from "@/lib/mobile-dto";
-import { MEETING_FEE_NGN } from "@/lib/fees";
+import { MEETING_FEE_NGN, vatOn } from "@/lib/fees";
 import { withdrawableNGN } from "@/lib/withdrawable";
 
 // Everything the website's /dashboard shows: meetings (with what's waiting on you),
@@ -50,6 +50,7 @@ export async function GET() {
       referralCode: user.referralCode ?? null,
       hasBankDetails: Boolean(user.payoutAccount),
       meetingFeeNGN: MEETING_FEE_NGN,
+      meetingVatNGN: vatOn(MEETING_FEE_NGN),
     },
     { headers: { "Cache-Control": "no-store" } },
   );

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { DISTRICTS_BY_STATE, SUPPORTED_STATES } from "@/lib/locations";
 import { COMPLETION_STATUSES, PROPERTY_TYPES, dimensionsRequired, propertyTypeFields, propertyTypeKey } from "@/lib/property-types";
-import { CAUTION_FEE_CAP_RATE, MEETING_FEE_NGN, SERVICE_CHARGE_RATE } from "@/lib/fees";
+import { CAUTION_FEE_CAP_RATE, MEETING_FEE_NGN, SERVICE_CHARGE_RATE, VAT_RATE, vatOn } from "@/lib/fees";
 import { MINIMUM_LEASE_TERM_MONTHS } from "@/lib/listing-verification";
 import { HEARD_ABOUT_OPTIONS } from "@/lib/acquisition";
 import { INTENTS } from "@/lib/intents";
@@ -33,6 +33,9 @@ export async function GET() {
       serviceChargeRate: SERVICE_CHARGE_RATE,
       cautionFeeCapRate: CAUTION_FEE_CAP_RATE,
       meetingFeeNGN: MEETING_FEE_NGN,
+      // VAT on Reallow's own fees (the service charge and the inspection fee) only.
+      vatRate: VAT_RATE,
+      meetingVatNGN: vatOn(MEETING_FEE_NGN),
       minimumLeaseTermMonths: MINIMUM_LEASE_TERM_MONTHS,
       withdrawalMinimumNGN: 3000,
     },

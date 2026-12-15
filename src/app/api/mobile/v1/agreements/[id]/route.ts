@@ -44,6 +44,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
           estateChargeNGN: breakdown.estateChargeNGN,
           serviceChargeRate: breakdown.serviceChargeRate,
           serviceChargeNGN: breakdown.serviceChargeNGN,
+          // 0 on agreements drafted before VAT was added.
+          vatRate: breakdown.vatRate,
+          vatNGN: breakdown.vatNGN,
           totalNGN: breakdown.totalNGN,
           toOwnerNGN: breakdown.toOwnerNGN,
         },

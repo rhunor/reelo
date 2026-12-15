@@ -171,6 +171,8 @@ export function listingDetailDto(viewer: NonNullable<Awaited<ReturnType<typeof l
       estateChargeNGN: cost.estateChargeNGN,
       serviceChargeRate: cost.serviceChargeRate,
       serviceChargeNGN: cost.serviceChargeNGN,
+      vatRate: cost.vatRate,
+      vatNGN: cost.vatNGN,
       totalNGN: cost.totalNGN,
     },
     notice,
